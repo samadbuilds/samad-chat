@@ -63,7 +63,8 @@ dialog h3{font-size:14px;margin-top:20px}
 .searchResult{display:none;margin:0 14px 10px;padding:12px;background:var(--panel2);border-radius:10px}
 .userResult{display:flex;align-items:center;gap:10px}
 .userResultInfo{flex:1;min-width:0}
-.addFriend{background:var(--accent);border:none;padding:8px 10px;border-radius:8px;font-weight:bold}
+.groupButtons{display:flex;gap:8px;padding:0 15px 8px}
+.addFriend{color:#062513;background:var(--accent);border:none;padding:8px 10px;border-radius:8px;font-weight:bold}
 .sectionTitle{color:var(--mute);font-size:11px;padding:10px 15px;text-transform:uppercase}
 .recentChats{max-height:250px;overflow-y:auto}
 .friends{overflow-y:auto;flex:1}
@@ -159,6 +160,9 @@ dialog h3{font-size:14px;margin-top:20px}
    </div>
    <div class="search"><input id="friendSearch" type="text" placeholder="Search username..." autocomplete="off"></div>
    <div id="searchResult" class="searchResult"></div>
+   <div class="sectionTitle">Groups</div>
+   <div class="groupButtons"><button class="addFriend" id="newGroup" type="button">+ New group</button><button class="addFriend" id="joinGroup" type="button">Join with code</button></div>
+   <div id="groups" class="recentChats" style="max-height:160px;flex-shrink:0"></div>
    <div class="sectionTitle">Recent Chats</div>
    <div id="recentChats" class="recentChats"></div>
    <div class="sectionTitle">Friends</div>
@@ -170,6 +174,7 @@ dialog h3{font-size:14px;margin-top:20px}
     <button id="backButton" class="backButton" type="button">←</button>
     <div class="avatar" id="chatAvatar">?</div>
     <div><div class="chatName" id="chatName">Select a friend</div><div class="chatStatus" id="chatStatus">Choose someone to chat with</div></div>
+    <button id="inviteButton" class="addFriend" type="button" style="display:none;margin-left:auto">Group info</button>
    </header>
    <div id="messages" class="messages"></div>
    <form id="messageForm" class="sendArea">
@@ -195,13 +200,29 @@ dialog h3{font-size:14px;margin-top:20px}
  <h3></h3>
  <form method="dialog"><button class="mainButton">Close</button></form>
 </dialog>
+<dialog id="groupInfo">
+ <h2 id="infoTitle">Group</h2>
+ <div id="adminTools">
+  <div class="formGroup"><label>Group name</label><input id="groupName" type="text" maxlength="40"></div>
+  <button class="mainButton" id="renameGroup" type="button">Save name</button>
+  <h3><label><input type="checkbox" id="onlyAdmin"> Only admin can send messages</label></h3>
+  <h3><label><input type="checkbox" id="joinOpen"> Allow joining with invite code</label></h3>
+  <h3>Add someone</h3>
+  <div class="formGroup"><input id="addUsername" type="text" placeholder="Their username"></div>
+  <button class="mainButton" id="addMember" type="button">Add to group</button>
+ </div>
+ <h3>Members</h3>
+ <div id="memberList"></div>
+ <div class="choices" style="margin:16px 0"><button type="button" id="copyCode">Copy invite code</button><button type="button" id="leaveGroup">Leave group</button></div>
+ <form method="dialog"><button class="mainButton">Close</button></form>
+</dialog>
 <div id="toast" class="toast"></div>
 
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/12.18.0/firebase-app.js";
 import { getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut, onAuthStateChanged, deleteUser }
   from "https://www.gstatic.com/firebasejs/12.18.0/firebase-auth.js";
-import { getFirestore, collection, doc, setDoc, getDoc, getDocs, query, where, orderBy, addDoc, onSnapshot, serverTimestamp, runTransaction, updateDoc }
+import { getFirestore, collection, doc, setDoc, getDoc, getDocs, query, where, orderBy, addDoc, onSnapshot, serverTimestamp, runTransaction, updateDoc, arrayUnion, arrayRemove }
   from "https://www.gstatic.com/firebasejs/12.18.0/firebase-firestore.js";
 
 const firebaseConfig = {
@@ -304,6 +325,242 @@ $("wallInput").onchange = async e => {
   e.target.value = "";
 };
 
+/* ---------- Online + typing ---------- */
+let stopPresence = null, heartbeat = null, typingHide = null, lastTypingSent = 0;
+
+// Writes to MY OWN profile only, so the existing security rules allow it
+const saveMine = data => currentUser
+  ? updateDoc(doc(db, "users", currentUser.uid), data).catch(err => console.error(err))
+  : Promise.resolve();
+const setOnline = online => saveMine(online
+  ? { online: true, lastSeen: serverTimestamp() }
+  : { online: false, lastSeen: serverTimestamp(), typingTo: "" });
+
+function startPresence() {
+  clearInterval(heartbeat);
+  setOnline(true);
+  heartbeat = setInterval(() => { if (!document.hidden) setOnline(true); }, 60000);
+}
+document.addEventListener("visibilitychange", () => { lastTypingSent = 0; setOnline(!document.hidden); });
+
+function stopTyping() {
+  if (!lastTypingSent) return;
+  lastTypingSent = 0;
+  saveMine({ typingTo: "" });
+}
+
+// Watch the friend whose chat is open
+function watchFriend(friend) {
+  if (stopPresence) stopPresence();
+  clearTimeout(typingHide);
+  let data = {}, lastStamp = null, typing = false, first = true;
+  const draw = () => {
+    const seen = data.lastSeen ? data.lastSeen.toDate() : null;
+    const online = data.online && seen && Date.now() - seen < 150000;   // no heartbeat for 2.5 min = offline
+    $("chatStatus").textContent = typing ? "typing..." : online ? "online"
+      : seen ? "last seen " + seen.toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })
+      : "@" + friend.username;
+  };
+  const stop = onSnapshot(doc(db, "users", friend.uid), snap => {
+    data = snap.data() || {};
+    const stamp = data.typingAt ? data.typingAt.toMillis() : 0;
+    if (data.typingTo !== currentUser.uid) typing = false;
+    else if (stamp !== lastStamp && (!first || Date.now() - stamp < 8000)) {
+      typing = true;
+      clearTimeout(typingHide);
+      typingHide = setTimeout(() => { typing = false; draw(); }, 5000);
+    }
+    lastStamp = stamp; first = false;
+    draw();
+  }, err => console.error(err));
+  const refresh = setInterval(draw, 30000);
+  stopPresence = () => { stop(); clearInterval(refresh); clearTimeout(typingHide); };
+}
+
+$("messageInput").addEventListener("input", () => {
+  if (!selectedFriend) return;
+  if (!$("messageInput").value.trim()) return stopTyping();
+  if (Date.now() - lastTypingSent < 3000) return;   // at most one write every 3 seconds
+  lastTypingSent = Date.now();
+  saveMine({ typingTo: selectedFriend.uid, typingAt: serverTimestamp() });
+});
+
+/* ---------- Groups ---------- */
+let selectedGroup = null, stopGroups = null;
+
+$("newGroup").onclick = async () => {
+  const name = (prompt("Group name") || "").trim().slice(0, 40);
+  if (!name) return;
+  try {
+    const ref = await addDoc(collection(db, "groups"), { name, members: [currentUser.uid], createdBy: currentUser.uid, lastMessage: "", updatedAt: serverTimestamp() });
+    openGroup({ id: ref.id, name, createdBy: currentUser.uid, members: [currentUser.uid] });
+    toast("Group created. Tap Invite to add friends.");
+  } catch (err) { console.error(err); toast("Could not create group."); }
+};
+
+// Joining = adding MY id to the group's members list
+$("joinGroup").onclick = async () => {
+  const code = (prompt("Paste the invite code") || "").trim();
+  if (!code) return;
+  if (!/^[A-Za-z0-9]+$/.test(code)) return toast("That code is not valid.");
+  try {
+    await updateDoc(doc(db, "groups", code), { members: arrayUnion(currentUser.uid) });
+    toast("You joined the group!");
+  } catch (err) { console.error(err); toast("Could not join. Check the code."); }
+};
+
+const isAdmin = () => selectedGroup && selectedGroup.createdBy === currentUser.uid;
+
+async function changeGroup(data) {
+  try { await updateDoc(doc(db, "groups", selectedGroup.id), data); return true; }
+  catch (err) { console.error(err); alert(firebaseError(err)); return false; }
+}
+
+// Shows what the current person is allowed to do
+function applyGroup() {
+  const muted = selectedGroup.onlyAdmin && !isAdmin();
+  $("messageInput").disabled = muted;
+  $("messageInput").placeholder = muted ? "Only the admin can send messages" : "Type a message...";
+  $("chatName").textContent = selectedGroup.name;
+  $("chatStatus").textContent = (selectedGroup.members || []).length + " members";
+}
+
+function resetInput() {
+  $("messageInput").disabled = false;
+  $("messageInput").placeholder = "Type a message...";
+  $("inviteButton").style.display = "none";
+  $("groupInfo").close();
+}
+
+async function showMembers() {
+  const group = selectedGroup;
+  const people = await Promise.all(group.members.map(id => getDoc(doc(db, "users", id))));
+  if (selectedGroup?.id !== group.id) return;
+  const box = $("memberList");
+  box.innerHTML = "";
+  people.filter(p => p.exists()).forEach(p => {
+    const person = p.data(), admin = person.uid === group.createdBy;
+    const row = document.createElement("div");
+    row.className = "userResult";
+    row.style.marginBottom = "8px";
+    row.innerHTML = `${avatarHTML(person)}<div class="userResultInfo">${esc(person.displayName)}<div class="username">@${esc(person.username)}${admin ? " (admin)" : ""}</div></div>`;
+    if (isAdmin() && !admin) {
+      const button = document.createElement("button");
+      button.className = "logout"; button.type = "button"; button.textContent = "Remove";
+      button.onclick = () => {
+        if (confirm("Remove " + person.displayName + "?")) changeGroup({ members: arrayRemove(person.uid), removed: arrayUnion(person.uid) });
+      };
+      row.appendChild(button);
+    }
+    box.appendChild(row);
+  });
+}
+
+function fillGroupInfo() {
+  $("infoTitle").textContent = selectedGroup.name;
+  $("adminTools").style.display = isAdmin() ? "block" : "none";
+  $("leaveGroup").style.display = isAdmin() ? "none" : "block";
+  $("onlyAdmin").checked = !!selectedGroup.onlyAdmin;
+  $("joinOpen").checked = selectedGroup.joinOpen !== false;
+  showMembers();
+}
+
+$("inviteButton").onclick = () => {
+  if (!selectedGroup) return;
+  $("groupName").value = selectedGroup.name;
+  fillGroupInfo();
+  $("groupInfo").showModal();
+};
+$("renameGroup").onclick = () => { const name = $("groupName").value.trim(); if (name) changeGroup({ name }); };
+$("onlyAdmin").onchange = e => changeGroup({ onlyAdmin: e.target.checked });
+$("joinOpen").onchange = e => changeGroup({ joinOpen: e.target.checked });
+$("addMember").onclick = async () => {
+  const username = $("addUsername").value.trim().toLowerCase();
+  if (!/^[a-z0-9_]{3,20}$/.test(username)) return alert("Enter a correct username.");
+  try {
+    const found = await getDoc(doc(db, "usernames", username));
+    if (!found.exists()) return alert("No user found.");
+    const uid = found.data().uid;
+    if (await changeGroup({ members: arrayUnion(uid), removed: arrayRemove(uid) })) $("addUsername").value = "";
+  } catch (err) { console.error(err); alert(firebaseError(err)); }
+};
+$("copyCode").onclick = async () => {
+  try { await navigator.clipboard.writeText(selectedGroup.id); alert("Invite code copied."); }
+  catch (_) { prompt("Copy this invite code", selectedGroup.id); }
+};
+$("leaveGroup").onclick = async () => {
+  if (confirm("Leave this group?")) await changeGroup({ members: arrayRemove(currentUser.uid) });
+};
+
+function closeGroupChat() {
+  if (stopMessages) stopMessages();
+  stopMessages = null; selectedGroup = null; resetInput();
+  $("appLayout").classList.remove("mobileChat");
+  $("chatName").textContent = "Select a friend"; $("chatStatus").textContent = "Choose someone to chat with";
+  paintAvatar($("chatAvatar"), {}); $("messages").innerHTML = EMPTY_START;
+}
+
+function listenToGroups() {
+  if (stopGroups) stopGroups();
+  const q = query(collection(db, "groups"), where("members", "array-contains", currentUser.uid));
+  stopGroups = onSnapshot(q, snap => {
+    const box = $("groups");
+    box.innerHTML = snap.empty ? '<div class="noChats">No groups yet.</div>' : "";
+    const list = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    list.sort((a, b) => (b.updatedAt?.toMillis() || 0) - (a.updatedAt?.toMillis() || 0));   // newest first
+    if (selectedGroup) {
+      const fresh = list.find(g => g.id === selectedGroup.id);
+      if (!fresh) { closeGroupChat(); toast("You are no longer in that group."); }
+      else {
+        selectedGroup = fresh; applyGroup();
+        if ($("groupInfo").open) fillGroupInfo();
+      }
+    }
+    list.forEach(g => {
+      const row = document.createElement("div");
+      row.className = "row";
+      row.innerHTML = `<div class="avatar">${esc(initial(g.name))}</div><div class="rowInfo"><div class="rowName">${esc(g.name)}</div><div class="rowSub">${esc(g.lastMessage)}</div></div>`;
+      row.onclick = () => openGroup(g);
+      box.appendChild(row);
+    });
+  }, err => { console.error(err); $("groups").innerHTML = '<div class="noChats">Could not load groups. Check your rules.</div>'; });
+}
+
+function openGroup(group) {
+  stopTyping(); resetInput();
+  if (stopPresence) stopPresence();
+  if (stopMessages) stopMessages();
+  stopPresence = null; selectedFriend = null; selectedGroup = group;
+  $("appLayout").classList.add("mobileChat");
+  $("chatName").textContent = group.name;
+  applyGroup();
+  paintAvatar($("chatAvatar"), { displayName: group.name });
+  $("inviteButton").style.display = "block";
+  const q = query(collection(db, "groups", group.id, "messages"), orderBy("createdAt", "asc"));
+  stopMessages = onSnapshot(q, snap => {
+    const box = $("messages");
+    box.innerHTML = snap.empty ? '<div class="empty"><h2>👋 New group</h2><p>Send the first message.</p></div>' : "";
+    snap.forEach(m => {
+      const msg = m.data(), mine = msg.senderId === currentUser.uid;
+      const div = document.createElement("div");
+      div.className = "message " + (mine ? "sent" : "received");
+      div.innerHTML = `${mine ? "" : `<strong style="color:var(--accent);display:block">${esc(msg.senderName)}</strong>`}${esc(msg.text)}<span class="time">${msg.createdAt ? timeOf(msg.createdAt) : "..."}</span>`;
+      box.appendChild(div);
+    });
+    box.scrollTop = box.scrollHeight;
+  }, err => { console.error(err); toast("Could not load messages."); });
+}
+
+async function sendToGroup() {
+  const input = $("messageInput"), text = input.value.trim(), id = selectedGroup.id;
+  if (!text) return;
+  input.value = "";
+  try {
+    await addDoc(collection(db, "groups", id, "messages"), { text, senderId: currentUser.uid, senderName: currentProfile.displayName, createdAt: serverTimestamp() });
+    await updateDoc(doc(db, "groups", id), { lastMessage: text, updatedAt: serverTimestamp() });
+  } catch (err) { console.error(err); input.value = text; toast("Message could not be sent."); }
+}
+
 function toast(msg) {   // replaces alert() and the hidden error box
   const t = $("toast"); t.textContent = msg; t.style.display = "block";
   clearTimeout(toast.timer); toast.timer = setTimeout(() => t.style.display = "none", 3000);
@@ -370,7 +627,11 @@ $("loginForm").addEventListener("submit", async e => {
   try { await signInWithEmailAndPassword(auth, $("loginEmail").value.trim(), $("loginPassword").value); }
   catch (err) { console.error(err); showError(firebaseError(err)); }
 });
-$("logoutButton").onclick = () => signOut(auth);
+$("logoutButton").onclick = async () => {
+  clearInterval(heartbeat);
+  await Promise.race([setOnline(false), new Promise(r => setTimeout(r, 1500))]);
+  signOut(auth);
+};
 
 onAuthStateChanged(auth, user => {
   if (signingUp) return;   // signup will call enterApp itself
@@ -385,12 +646,18 @@ async function enterApp(user) {
   $("messages").innerHTML = EMPTY_START;
   listenToFriends();
   listenToRecentChats();
+  startPresence();
+  listenToGroups();
 }
 
 function leaveApp() {
   // FIX: stop all listeners and wipe the screen, so the next person who logs in never sees old data
   [stopMessages, stopFriends, stopRecent].forEach(stop => stop && stop());
   stopMessages = stopFriends = stopRecent = null;
+  if (stopPresence) stopPresence();
+  stopPresence = null; clearInterval(heartbeat); lastTypingSent = 0;
+  if (stopGroups) stopGroups();
+  stopGroups = selectedGroup = null; $("groups").innerHTML = ""; resetInput();
   currentUser = currentProfile = selectedFriend = null;
   $("friends").innerHTML = ""; $("recentChats").innerHTML = ""; $("messages").innerHTML = EMPTY_START;
   $("searchResult").style.display = "none"; $("friendSearch").value = "";
@@ -478,12 +745,15 @@ function listenToRecentChats() {
 // FIX: opening a chat no longer writes to the database, so empty chats don't appear in Recent Chats.
 // The chat document is created later, when the first message is sent.
 function openChat(friend) {
+  stopTyping();
+  selectedGroup = null; resetInput();
   selectedFriend = friend;
   $("appLayout").classList.add("mobileChat");
   $("chatName").textContent = friend.displayName;
   $("chatStatus").textContent = "@" + friend.username;
   paintAvatar($("chatAvatar"), friend);
   if (stopMessages) stopMessages();
+  watchFriend(friend);
 
   const q = query(collection(db, "chats", getChatId(currentUser.uid, friend.uid), "messages"), orderBy("createdAt", "asc"));
   stopMessages = onSnapshot(q, snap => {
@@ -504,11 +774,13 @@ function openChat(friend) {
 /* ---------- Send ---------- */
 $("messageForm").addEventListener("submit", async e => {
   e.preventDefault();
+  if (selectedGroup) return sendToGroup();
   if (!selectedFriend) return toast("Choose a friend first.");
   const input = $("messageInput");
   const text = input.value.trim();
   if (!text) return;
   input.value = "";   // clear straight away so sending feels instant
+  stopTyping();
   const chatId = getChatId(currentUser.uid, selectedFriend.uid);
   try {
     await setDoc(doc(db, "chats", chatId), { participants: [currentUser.uid, selectedFriend.uid], lastMessage: text, updatedAt: serverTimestamp() }, { merge: true });
