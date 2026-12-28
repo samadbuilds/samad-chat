@@ -6,9 +6,13 @@
 <title>Samad Chat</title>
 <style>
 /* Colours live in variables: change --accent here and the whole app changes */
-:root{--bg:#071e16;--panel:#10251d;--panel2:#183129;--hover:#19372b;--line:#254238;--accent:#25d366;--onaccent:#062513;--mute:#789087;--sent:#005c4b;--chatbg:#091811}
+:root{--bg:#071e16;--panel:#10251d;--panel2:#183129;--hover:#19372b;--line:#254238;--accent:#25d366;--onaccent:#062513;--mute:#789087;--sent:#005c4b;--chatbg:#091811;--text:#fff;--field:#081810}
+:root[data-theme="light"]{--bg:#eef3f0;--panel:#fff;--panel2:#e8efeb;--hover:#dcebe3;--line:#d3dfd9;--mute:#5d7068;--sent:#c9f5c2;--chatbg:#f4efe7;--text:#10201a;--field:#f4f7f5}
+:root[data-theme="light"] .time{color:#4f6a60}
+:root[data-theme="light"] .logout,:root[data-theme="light"] .formGroup label{color:#334740}
+:root[data-theme="light"] .tabs{background:#e8efeb}
 *{box-sizing:border-box;margin:0;padding:0}
-body{font-family:Arial,sans-serif;background:var(--bg);color:#fff;min-height:100vh;min-height:100dvh}
+body{font-family:Arial,sans-serif;background:var(--bg);color:var(--text);min-height:100vh;min-height:100dvh}
 button,input{font-family:inherit}
 button{cursor:pointer}
 
@@ -23,7 +27,7 @@ button{cursor:pointer}
 .tabs button.active{background:var(--accent);color:var(--onaccent)}
 .formGroup{margin-bottom:15px}
 .formGroup label{display:block;margin-bottom:7px;color:#aebdb7;font-size:13px}
-.formGroup input{width:100%;padding:13px;border:1px solid #315448;background:#081810;color:#fff;border-radius:10px;outline:none}
+.formGroup input{width:100%;padding:13px;border:1px solid #315448;background:var(--field);color:var(--text);border-radius:10px;outline:none}
 .formGroup input:focus{border-color:var(--accent)}
 .passwordBox{position:relative}
 .passwordBox input{padding-right:45px}
@@ -42,9 +46,20 @@ button{cursor:pointer}
 .avatar{width:43px;height:43px;min-width:43px;border-radius:50%;background:var(--accent);color:var(--onaccent);display:flex;justify-content:center;align-items:center;font-weight:bold}
 .name{font-weight:bold}
 .username{color:var(--mute);font-size:11px;margin-top:3px}
+.avatar{background-size:cover;background-position:center}
+.profileButton{border:none;background:none;color:var(--text);display:flex;align-items:center;gap:10px;text-align:left}
+dialog{margin:auto;width:min(400px,92vw);max-height:90vh;overflow-y:auto;border:1px solid var(--line);border-radius:18px;background:var(--panel);color:var(--text);padding:20px}
+dialog::backdrop{background:rgba(0,0,0,.6)}
+dialog h2,dialog h3{margin-bottom:12px}
+dialog h3{font-size:14px;margin-top:20px}
+.bigAvatar{width:90px;height:90px;font-size:32px;margin:0 auto 10px}
+.choices{display:flex;flex-wrap:wrap;gap:8px}
+.choices button,.fileButton{border:1px solid var(--line);background:var(--panel2);color:var(--text);padding:10px 12px;border-radius:10px;cursor:pointer;font-size:13px}
+.fileButton{display:block;text-align:center;margin-bottom:12px}
+.chat{background-size:cover;background-position:center}
 .logout{border:1px solid #315448;background:var(--panel2);color:#aebdb7;padding:8px 10px;border-radius:8px}
 .search{padding:14px}
-.search input{width:100%;padding:12px;border-radius:10px;border:none;outline:none;background:var(--panel2);color:#fff}
+.search input{width:100%;padding:12px;border-radius:10px;border:none;outline:none;background:var(--panel2);color:var(--text)}
 .searchResult{display:none;margin:0 14px 10px;padding:12px;background:var(--panel2);border-radius:10px}
 .userResult{display:flex;align-items:center;gap:10px}
 .userResultInfo{flex:1;min-width:0}
@@ -75,7 +90,7 @@ button{cursor:pointer}
 .empty{margin:auto;text-align:center;color:#71847b}
 .empty h2{color:#9aaca4;margin-bottom:8px}
 .sendArea{display:flex;gap:10px;padding:12px;background:var(--panel);border-top:1px solid var(--line)}
-.sendArea input{flex:1;padding:13px 17px;border-radius:22px;border:none;outline:none;background:var(--panel2);color:#fff}
+.sendArea input{flex:1;padding:13px 17px;border-radius:22px;border:none;outline:none;background:var(--panel2);color:var(--text)}
 .sendButton{width:46px;height:46px;min-width:46px;border-radius:50%;border:none;background:var(--accent);color:var(--onaccent);font-size:18px}
 .backButton{display:none;border:none;background:transparent;color:var(--accent);font-size:22px}
 /* FIX: in-app errors now show here (the old error box was hidden behind the login screen) */
@@ -135,10 +150,10 @@ button{cursor:pointer}
   <aside class="sidebar">
    <div class="sidebarTop">
     <div class="myProfile">
-     <div class="profileLeft">
+     <button class="profileButton" id="openSettings" type="button" aria-label="Profile settings">
       <div class="avatar" id="myAvatar">?</div>
       <div><div class="name" id="myName">User</div><div class="username" id="myUsername">@user</div></div>
-     </div>
+     </button>
      <button class="logout" id="logoutButton" type="button">Logout</button>
     </div>
    </div>
@@ -164,13 +179,29 @@ button{cursor:pointer}
   </main>
  </div>
 </div>
+<dialog id="settings">
+ <h2>Profile settings</h2>
+ <div class="avatar bigAvatar" id="previewAvatar">?</div>
+ <label class="fileButton">Choose profile picture<input id="photoInput" type="file" accept="image/*" hidden></label>
+ <div class="formGroup"><label>Your name</label><input id="editName" type="text" maxlength="30"></div>
+ <button class="mainButton" id="saveProfile" type="button">Save profile</button>
+ <h3>Appearance</h3>
+ <div class="choices"><button type="button" data-theme-pick="dark">Dark mode</button><button type="button" data-theme-pick="light">Light mode</button></div>
+ <h3>Chat wallpaper</h3>
+ <div class="choices">
+  <button type="button" data-wall="">Default</button><button type="button" data-wall="ocean">Ocean</button><button type="button" data-wall="sunset">Sunset</button>
+  <label class="fileButton" style="margin:0">My photo<input id="wallInput" type="file" accept="image/*" hidden></label>
+ </div>
+ <h3></h3>
+ <form method="dialog"><button class="mainButton">Close</button></form>
+</dialog>
 <div id="toast" class="toast"></div>
 
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/12.18.0/firebase-app.js";
 import { getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut, onAuthStateChanged, deleteUser }
   from "https://www.gstatic.com/firebasejs/12.18.0/firebase-auth.js";
-import { getFirestore, collection, doc, setDoc, getDoc, getDocs, query, where, orderBy, addDoc, onSnapshot, serverTimestamp, runTransaction }
+import { getFirestore, collection, doc, setDoc, getDoc, getDocs, query, where, orderBy, addDoc, onSnapshot, serverTimestamp, runTransaction, updateDoc }
   from "https://www.gstatic.com/firebasejs/12.18.0/firebase-firestore.js";
 
 const firebaseConfig = {
@@ -195,6 +226,83 @@ const initial = n => (n || "?").charAt(0).toUpperCase();
 const getChatId = (a, b) => [a, b].sort().join("_");
 const timeOf = ts => ts ? ts.toDate().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "";
 const esc = t => { const d = document.createElement("div"); d.textContent = t == null ? "" : String(t); return d.innerHTML; };
+
+/* ---------- Profile pictures ---------- */
+// Only accept a picture made by our own resize function
+const safePhoto = p => /^data:image\/jpeg;base64,[A-Za-z0-9+\/=]+$/.test(p || "") ? p : "";
+function paintAvatar(el, person) {
+  const photo = safePhoto(person.photo);
+  el.style.backgroundImage = photo ? `url(${photo})` : "";
+  el.textContent = photo ? "" : initial(person.displayName);
+}
+const avatarHTML = person => {
+  const photo = safePhoto(person.photo);
+  return photo ? `<div class="avatar" style="background-image:url(${photo})"></div>`
+               : `<div class="avatar">${esc(initial(person.displayName))}</div>`;
+};
+
+// Shrinks a picture before saving, so it stays small
+async function shrink(file, maxSize) {
+  const img = await createImageBitmap(file);
+  const scale = Math.min(1, maxSize / Math.max(img.width, img.height));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(img.width * scale);
+  canvas.height = Math.round(img.height * scale);
+  canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+  return canvas.toDataURL("image/jpeg", 0.75);
+}
+
+/* ---------- Theme + wallpaper (saved on this phone) ---------- */
+const remember = (k, v) => { try { localStorage.setItem(k, v); return true; } catch (_) { return false; } };
+const recall = k => { try { return localStorage.getItem(k) || ""; } catch (_) { return ""; } };
+const setTheme = t => { document.documentElement.dataset.theme = t; remember("theme", t); };
+setTheme(recall("theme") || "dark");
+
+const WALLS = { ocean: "linear-gradient(160deg,#0b3a5b,#0f766e)", sunset: "linear-gradient(160deg,#7c2d5e,#c2562f)" };
+function showWallpaper(value) {
+  document.querySelector(".chat").style.backgroundImage =
+    WALLS[value] || (safePhoto(value) ? `url(${value})` : "");
+}
+
+/* ---------- Settings window ---------- */
+let newPhoto = "";
+$("openSettings").onclick = () => {
+  if (!currentProfile) return;
+  newPhoto = currentProfile.photo || "";
+  $("editName").value = currentProfile.displayName;
+  paintAvatar($("previewAvatar"), currentProfile);
+  $("settings").showModal();
+};
+$("photoInput").onchange = async e => {
+  const file = e.target.files[0]; if (!file) return;
+  try {
+    newPhoto = await shrink(file, 200);
+    paintAvatar($("previewAvatar"), { photo: newPhoto });
+  } catch (_) { alert("That picture could not be opened."); }
+  e.target.value = "";
+};
+$("saveProfile").onclick = async () => {
+  const displayName = $("editName").value.trim();
+  if (!displayName) return alert("Please enter your name.");
+  try {
+    await updateDoc(doc(db, "users", currentUser.uid), { displayName, photo: newPhoto });
+    await loadProfile();
+    $("settings").close();
+    toast("Profile saved");
+  } catch (err) { console.error(err); alert(firebaseError(err)); }
+};
+document.querySelectorAll("[data-theme-pick]").forEach(b => b.onclick = () => setTheme(b.dataset.themePick));
+function pickWallpaper(value) {
+  showWallpaper(value);
+  if (!remember("wall_" + currentUser.uid, value)) alert("Wallpaper is too big to save on this phone.");
+}
+document.querySelectorAll("[data-wall]").forEach(b => b.onclick = () => pickWallpaper(b.dataset.wall));
+$("wallInput").onchange = async e => {
+  const file = e.target.files[0]; if (!file) return;
+  try { pickWallpaper(await shrink(file, 1200)); }
+  catch (_) { alert("That picture could not be opened."); }
+  e.target.value = "";
+};
 
 function toast(msg) {   // replaces alert() and the hidden error box
   const t = $("toast"); t.textContent = msg; t.style.display = "block";
@@ -286,7 +394,8 @@ function leaveApp() {
   currentUser = currentProfile = selectedFriend = null;
   $("friends").innerHTML = ""; $("recentChats").innerHTML = ""; $("messages").innerHTML = EMPTY_START;
   $("searchResult").style.display = "none"; $("friendSearch").value = "";
-  $("chatName").textContent = "Select a friend"; $("chatStatus").textContent = "Choose someone to chat with"; $("chatAvatar").textContent = "?";
+  $("chatName").textContent = "Select a friend"; $("chatStatus").textContent = "Choose someone to chat with"; $("chatAvatar").textContent = "?"; $("chatAvatar").style.backgroundImage = "";
+  $("myAvatar").style.backgroundImage = ""; $("settings").close(); showWallpaper("");
   $("appLayout").classList.remove("mobileChat");
   $("authScreen").style.display = "flex"; $("app").style.display = "none";
 }
@@ -297,7 +406,8 @@ async function loadProfile() {
   currentProfile = snap.data();
   $("myName").textContent = currentProfile.displayName;
   $("myUsername").textContent = "@" + currentProfile.username;
-  $("myAvatar").textContent = initial(currentProfile.displayName);
+  paintAvatar($("myAvatar"), currentProfile);
+  showWallpaper(recall("wall_" + currentUser.uid));
 }
 
 /* ---------- Search + add friend ---------- */
@@ -311,7 +421,7 @@ $("friendSearch").addEventListener("input", async () => {
     if (snap.empty) { box.textContent = "No user found."; return; }
     const user = snap.docs[0].data();
     if (user.uid === currentUser.uid) { box.textContent = "That's your own username."; return; }
-    box.innerHTML = `<div class="userResult"><div class="avatar">${esc(initial(user.displayName))}</div>
+    box.innerHTML = `<div class="userResult">${avatarHTML(user)}
       <div class="userResultInfo"><strong>${esc(user.displayName)}</strong><div class="username">@${esc(user.username)}</div></div>
       <button class="addFriend" id="addButton" type="button">Add</button></div>`;
     $("addButton").onclick = () => addFriend(user.uid);
@@ -332,7 +442,7 @@ async function addFriend(friendUid) {
 function makeRow(friend, right, sub) {
   const d = document.createElement("div");
   d.className = "row" + (selectedFriend && selectedFriend.uid === friend.uid ? " active" : "");
-  d.innerHTML = `<div class="avatar">${esc(initial(friend.displayName))}</div>
+  d.innerHTML = `${avatarHTML(friend)}
     <div class="rowInfo"><div class="rowTop"><div class="rowName">${esc(friend.displayName)}</div><div class="rowTime">${esc(right)}</div></div>
     <div class="rowSub">${esc(sub)}</div></div>`;
   d.onclick = () => openChat(friend);
@@ -372,7 +482,7 @@ function openChat(friend) {
   $("appLayout").classList.add("mobileChat");
   $("chatName").textContent = friend.displayName;
   $("chatStatus").textContent = "@" + friend.username;
-  $("chatAvatar").textContent = initial(friend.displayName);
+  paintAvatar($("chatAvatar"), friend);
   if (stopMessages) stopMessages();
 
   const q = query(collection(db, "chats", getChatId(currentUser.uid, friend.uid), "messages"), orderBy("createdAt", "asc"));
