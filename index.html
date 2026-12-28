@@ -1,0 +1,419 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Samad Chat</title>
+<style>
+/* Colours live in variables: change --accent here and the whole app changes */
+:root{--bg:#071e16;--panel:#10251d;--panel2:#183129;--hover:#19372b;--line:#254238;--accent:#25d366;--onaccent:#062513;--mute:#789087;--sent:#005c4b;--chatbg:#091811}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:Arial,sans-serif;background:var(--bg);color:#fff;min-height:100vh;min-height:100dvh}
+button,input{font-family:inherit}
+button{cursor:pointer}
+
+/* LOGIN / SIGN UP */
+#authScreen{min-height:100vh;min-height:100dvh;display:flex;align-items:center;justify-content:center;padding:20px}
+.authBox{width:100%;max-width:420px;background:var(--panel);padding:30px;border-radius:20px;box-shadow:0 15px 50px rgba(0,0,0,.35)}
+.authBox h1{text-align:center;margin-bottom:8px;font-size:32px}
+.authBox h1 span{color:var(--accent)}
+.subtitle{text-align:center;color:#8da39a;margin-bottom:25px}
+.tabs{display:flex;gap:5px;background:#071810;padding:5px;border-radius:10px;margin-bottom:20px}
+.tabs button{flex:1;padding:11px;border:none;border-radius:8px;background:transparent;color:#8da39a}
+.tabs button.active{background:var(--accent);color:var(--onaccent)}
+.formGroup{margin-bottom:15px}
+.formGroup label{display:block;margin-bottom:7px;color:#aebdb7;font-size:13px}
+.formGroup input{width:100%;padding:13px;border:1px solid #315448;background:#081810;color:#fff;border-radius:10px;outline:none}
+.formGroup input:focus{border-color:var(--accent)}
+.passwordBox{position:relative}
+.passwordBox input{padding-right:45px}
+.togglePassword{position:absolute;right:12px;top:50%;transform:translateY(-50%);border:none;background:transparent;color:#8da39a;font-size:18px;padding:4px}
+/* FIX: these two classes were used in the HTML but never styled */
+.error{display:none;background:#3b1219;color:#ff9aa8;padding:10px 12px;border-radius:10px;margin-bottom:15px;font-size:13px}
+.mainButton{width:100%;padding:13px;border:none;border-radius:10px;background:var(--accent);color:var(--onaccent);font-weight:bold;font-size:15px}
+
+/* APP LAYOUT (FIX: 100dvh so phone address bars don't cut off the send box) */
+#app{display:none;height:100vh;height:100dvh}
+.app{height:100%;display:grid;grid-template-columns:330px 1fr}
+.sidebar{background:var(--panel);border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
+.sidebarTop{padding:18px;border-bottom:1px solid var(--line)}
+.myProfile,.profileLeft{display:flex;align-items:center;gap:10px}
+.myProfile{justify-content:space-between}
+.avatar{width:43px;height:43px;min-width:43px;border-radius:50%;background:var(--accent);color:var(--onaccent);display:flex;justify-content:center;align-items:center;font-weight:bold}
+.name{font-weight:bold}
+.username{color:var(--mute);font-size:11px;margin-top:3px}
+.logout{border:1px solid #315448;background:var(--panel2);color:#aebdb7;padding:8px 10px;border-radius:8px}
+.search{padding:14px}
+.search input{width:100%;padding:12px;border-radius:10px;border:none;outline:none;background:var(--panel2);color:#fff}
+.searchResult{display:none;margin:0 14px 10px;padding:12px;background:var(--panel2);border-radius:10px}
+.userResult{display:flex;align-items:center;gap:10px}
+.userResultInfo{flex:1;min-width:0}
+.addFriend{background:var(--accent);border:none;padding:8px 10px;border-radius:8px;font-weight:bold}
+.sectionTitle{color:var(--mute);font-size:11px;padding:10px 15px;text-transform:uppercase}
+.recentChats{max-height:250px;overflow-y:auto}
+.friends{overflow-y:auto;flex:1}
+.noChats{color:#71847b;font-size:12px;padding:10px 15px 15px}
+/* One row style now serves both Recent Chats and Friends */
+.row{display:flex;align-items:center;gap:12px;padding:13px 15px;cursor:pointer}
+.row:hover,.row.active{background:var(--hover)}
+.rowInfo{min-width:0;flex:1}
+.rowTop{display:flex;justify-content:space-between;gap:8px}
+.rowName{font-weight:bold;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rowTime{color:var(--mute);font-size:9px;white-space:nowrap}
+.rowSub{color:var(--mute);font-size:11px;margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* CHAT */
+.chat{display:flex;flex-direction:column;background:var(--chatbg);min-height:0}
+.chatHeader{min-height:70px;padding:12px 20px;background:var(--panel);border-bottom:1px solid var(--line);display:flex;align-items:center;gap:12px}
+.chatName{font-weight:bold}
+.chatStatus{color:var(--accent);font-size:11px;margin-top:4px}
+.messages{flex:1;overflow-y:auto;padding:25px;display:flex;flex-direction:column;gap:8px}
+.message{max-width:70%;padding:9px 12px;border-radius:10px;font-size:14px;line-height:1.4;word-wrap:break-word}
+.sent{align-self:flex-end;background:var(--sent)}
+.received{align-self:flex-start;background:var(--panel2)}
+.time{display:block;text-align:right;color:#83a29a;font-size:9px;margin-top:4px}
+.empty{margin:auto;text-align:center;color:#71847b}
+.empty h2{color:#9aaca4;margin-bottom:8px}
+.sendArea{display:flex;gap:10px;padding:12px;background:var(--panel);border-top:1px solid var(--line)}
+.sendArea input{flex:1;padding:13px 17px;border-radius:22px;border:none;outline:none;background:var(--panel2);color:#fff}
+.sendButton{width:46px;height:46px;min-width:46px;border-radius:50%;border:none;background:var(--accent);color:var(--onaccent);font-size:18px}
+.backButton{display:none;border:none;background:transparent;color:var(--accent);font-size:22px}
+/* FIX: in-app errors now show here (the old error box was hidden behind the login screen) */
+.toast{display:none;position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#e8f5ee;color:#062513;padding:10px 16px;border-radius:10px;font-size:14px;z-index:10;max-width:90%}
+
+@media (max-width:750px){
+ .app{grid-template-columns:1fr}
+ .chat{display:none}
+ .app.mobileChat .sidebar{display:none}
+ .app.mobileChat .chat{display:flex}
+ .backButton{display:block}
+ .message{max-width:82%}
+ .recentChats{max-height:220px}
+}
+</style>
+</head>
+<body>
+
+<div id="authScreen">
+ <div class="authBox">
+  <h1>Samad <span>Chat</span></h1>
+  <p class="subtitle">Chat with your friends in real time</p>
+  <div class="tabs">
+   <button id="loginTab" class="active" type="button">Login</button>
+   <button id="signupTab" type="button">Sign Up</button>
+  </div>
+  <div id="error" class="error"></div>
+
+  <form id="loginForm">
+   <div class="formGroup"><label>Email</label><input id="loginEmail" type="email" placeholder="Your email" required></div>
+   <div class="formGroup"><label>Password</label>
+    <div class="passwordBox">
+     <input id="loginPassword" type="password" placeholder="Your password" required>
+     <button type="button" class="togglePassword" onclick="togglePassword('loginPassword', this)">👁️</button>
+    </div>
+   </div>
+   <button class="mainButton" type="submit">Login</button>
+  </form>
+
+  <form id="signupForm" style="display:none">
+   <div class="formGroup"><label>Username</label><input id="signupUsername" type="text" placeholder="samad123" minlength="3" maxlength="20" required></div>
+   <div class="formGroup"><label>Your name</label><input id="signupName" type="text" placeholder="Your name" required></div>
+   <div class="formGroup"><label>Email</label><input id="signupEmail" type="email" placeholder="Your email" required></div>
+   <div class="formGroup"><label>Password</label>
+    <div class="passwordBox">
+     <input id="signupPassword" type="password" placeholder="At least 6 characters" minlength="6" required>
+     <button type="button" class="togglePassword" onclick="togglePassword('signupPassword', this)">👁️</button>
+    </div>
+   </div>
+   <button class="mainButton" type="submit">Create Account</button>
+  </form>
+ </div>
+</div>
+
+<div id="app">
+ <div class="app" id="appLayout">
+  <aside class="sidebar">
+   <div class="sidebarTop">
+    <div class="myProfile">
+     <div class="profileLeft">
+      <div class="avatar" id="myAvatar">?</div>
+      <div><div class="name" id="myName">User</div><div class="username" id="myUsername">@user</div></div>
+     </div>
+     <button class="logout" id="logoutButton" type="button">Logout</button>
+    </div>
+   </div>
+   <div class="search"><input id="friendSearch" type="text" placeholder="Search username..." autocomplete="off"></div>
+   <div id="searchResult" class="searchResult"></div>
+   <div class="sectionTitle">Recent Chats</div>
+   <div id="recentChats" class="recentChats"></div>
+   <div class="sectionTitle">Friends</div>
+   <div id="friends" class="friends"></div>
+  </aside>
+
+  <main class="chat">
+   <header class="chatHeader">
+    <button id="backButton" class="backButton" type="button">←</button>
+    <div class="avatar" id="chatAvatar">?</div>
+    <div><div class="chatName" id="chatName">Select a friend</div><div class="chatStatus" id="chatStatus">Choose someone to chat with</div></div>
+   </header>
+   <div id="messages" class="messages"></div>
+   <form id="messageForm" class="sendArea">
+    <input id="messageInput" type="text" placeholder="Type a message..." autocomplete="off">
+    <button class="sendButton" type="submit">➤</button>
+   </form>
+  </main>
+ </div>
+</div>
+<div id="toast" class="toast"></div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/12.18.0/firebase-app.js";
+import { getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut, onAuthStateChanged, deleteUser }
+  from "https://www.gstatic.com/firebasejs/12.18.0/firebase-auth.js";
+import { getFirestore, collection, doc, setDoc, getDoc, getDocs, query, where, orderBy, addDoc, onSnapshot, serverTimestamp, runTransaction }
+  from "https://www.gstatic.com/firebasejs/12.18.0/firebase-firestore.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyBmxAWsokSxZhqHvpPAZRLHBtrnzU983NM",
+  authDomain: "samad-chat.firebaseapp.com",
+  projectId: "samad-chat",
+  storageBucket: "samad-chat.firebasestorage.app",
+  messagingSenderId: "708737153711",
+  appId: "1:708737153711:web:2d00267793fcd18105325a",
+  measurementId: "G-K10XC315F3"
+};
+const auth = getAuth(initializeApp(firebaseConfig));
+const db = getFirestore(auth.app);
+
+let currentUser = null, currentProfile = null, selectedFriend = null;
+let stopMessages = null, stopFriends = null, stopRecent = null;
+let signingUp = false;   // FIX 1: tells onAuthStateChanged to wait while signup is still saving the profile
+
+const $ = id => document.getElementById(id);
+const EMPTY_START = '<div class="empty"><h2>💬 Samad Chat</h2><p>Select a friend to start chatting.</p></div>';
+const initial = n => (n || "?").charAt(0).toUpperCase();
+const getChatId = (a, b) => [a, b].sort().join("_");
+const timeOf = ts => ts ? ts.toDate().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "";
+const esc = t => { const d = document.createElement("div"); d.textContent = t == null ? "" : String(t); return d.innerHTML; };
+
+function toast(msg) {   // replaces alert() and the hidden error box
+  const t = $("toast"); t.textContent = msg; t.style.display = "block";
+  clearTimeout(toast.timer); toast.timer = setTimeout(() => t.style.display = "none", 3000);
+}
+function showError(m) { $("error").textContent = m; $("error").style.display = "block"; }
+function hideError() { $("error").style.display = "none"; }
+
+function firebaseError(e) {
+  return ({
+    "auth/invalid-credential": "Incorrect email or password.",
+    "auth/email-already-in-use": "That email is already registered.",
+    "auth/invalid-email": "Please enter a valid email.",
+    "auth/weak-password": "Password must be at least 6 characters.",
+    "auth/too-many-requests": "Too many attempts. Try again later.",
+    "permission-denied": "Permission denied. Check your Firestore rules."
+  })[e.code] || "Something went wrong. Please try again.";
+}
+
+/* ---------- Tabs ---------- */
+function setTab(login) {
+  $("loginForm").style.display = login ? "block" : "none";
+  $("signupForm").style.display = login ? "none" : "block";
+  $("loginTab").classList.toggle("active", login);
+  $("signupTab").classList.toggle("active", !login);
+  hideError();
+}
+$("loginTab").onclick = () => setTab(true);
+$("signupTab").onclick = () => setTab(false);
+
+/* ---------- Sign up ---------- */
+$("signupForm").addEventListener("submit", async e => {
+  e.preventDefault(); hideError();
+  const username = $("signupUsername").value.trim().toLowerCase();
+  const name = $("signupName").value.trim();
+  const email = $("signupEmail").value.trim();
+  const password = $("signupPassword").value;
+  if (!/^[a-z0-9_]{3,20}$/.test(username)) return showError("Username can only contain letters, numbers and underscore.");
+
+  signingUp = true;
+  let user = null;
+  try {
+    user = (await createUserWithEmailAndPassword(auth, email, password)).user;
+    // FIX 2: a transaction checks the username and saves everything as ONE step,
+    // so two people can't grab the same username at the same moment.
+    await runTransaction(db, async tx => {
+      const nameRef = doc(db, "usernames", username);
+      if ((await tx.get(nameRef)).exists()) throw new Error("username-taken");
+      tx.set(nameRef, { uid: user.uid });
+      tx.set(doc(db, "users", user.uid), { uid: user.uid, username, usernameLower: username, displayName: name, createdAt: serverTimestamp() });
+    });
+    signingUp = false;
+    await enterApp(user);   // profile now exists, so the name and avatar load correctly
+  } catch (err) {
+    console.error(err);
+    signingUp = false;
+    if (user) { try { await deleteUser(user); } catch (_) {} }   // undo the half-made account
+    showError(err.message === "username-taken" ? "That username is already taken." : firebaseError(err));
+  }
+});
+
+/* ---------- Login / logout ---------- */
+$("loginForm").addEventListener("submit", async e => {
+  e.preventDefault(); hideError();
+  try { await signInWithEmailAndPassword(auth, $("loginEmail").value.trim(), $("loginPassword").value); }
+  catch (err) { console.error(err); showError(firebaseError(err)); }
+});
+$("logoutButton").onclick = () => signOut(auth);
+
+onAuthStateChanged(auth, user => {
+  if (signingUp) return;   // signup will call enterApp itself
+  user ? enterApp(user) : leaveApp();
+});
+
+async function enterApp(user) {
+  currentUser = user;
+  await loadProfile();
+  $("authScreen").style.display = "none";
+  $("app").style.display = "block";
+  $("messages").innerHTML = EMPTY_START;
+  listenToFriends();
+  listenToRecentChats();
+}
+
+function leaveApp() {
+  // FIX: stop all listeners and wipe the screen, so the next person who logs in never sees old data
+  [stopMessages, stopFriends, stopRecent].forEach(stop => stop && stop());
+  stopMessages = stopFriends = stopRecent = null;
+  currentUser = currentProfile = selectedFriend = null;
+  $("friends").innerHTML = ""; $("recentChats").innerHTML = ""; $("messages").innerHTML = EMPTY_START;
+  $("searchResult").style.display = "none"; $("friendSearch").value = "";
+  $("chatName").textContent = "Select a friend"; $("chatStatus").textContent = "Choose someone to chat with"; $("chatAvatar").textContent = "?";
+  $("appLayout").classList.remove("mobileChat");
+  $("authScreen").style.display = "flex"; $("app").style.display = "none";
+}
+
+async function loadProfile() {
+  const snap = await getDoc(doc(db, "users", currentUser.uid));
+  if (!snap.exists()) return;
+  currentProfile = snap.data();
+  $("myName").textContent = currentProfile.displayName;
+  $("myUsername").textContent = "@" + currentProfile.username;
+  $("myAvatar").textContent = initial(currentProfile.displayName);
+}
+
+/* ---------- Search + add friend ---------- */
+$("friendSearch").addEventListener("input", async () => {
+  const username = $("friendSearch").value.trim().toLowerCase();
+  const box = $("searchResult");
+  if (username.length < 3) { box.style.display = "none"; box.innerHTML = ""; return; }
+  try {
+    const snap = await getDocs(query(collection(db, "users"), where("usernameLower", "==", username)));
+    box.style.display = "block";
+    if (snap.empty) { box.textContent = "No user found."; return; }
+    const user = snap.docs[0].data();
+    if (user.uid === currentUser.uid) { box.textContent = "That's your own username."; return; }
+    box.innerHTML = `<div class="userResult"><div class="avatar">${esc(initial(user.displayName))}</div>
+      <div class="userResultInfo"><strong>${esc(user.displayName)}</strong><div class="username">@${esc(user.username)}</div></div>
+      <button class="addFriend" id="addButton" type="button">Add</button></div>`;
+    $("addButton").onclick = () => addFriend(user.uid);
+  } catch (err) { console.error(err); toast("Could not search for user."); }
+});
+
+async function addFriend(friendUid) {
+  try {
+    await setDoc(doc(db, "users", currentUser.uid, "friends", friendUid), { uid: friendUid, addedAt: serverTimestamp() });
+    await setDoc(doc(db, "users", friendUid, "friends", currentUser.uid), { uid: currentUser.uid, addedAt: serverTimestamp() });
+    $("searchResult").style.display = "none"; $("friendSearch").value = "";
+    toast("Friend added!");
+  } catch (err) { console.error(err); toast("Could not add friend."); }
+}
+
+/* ---------- Lists ---------- */
+// One helper builds a row for both lists: name, small text on the right, subtitle underneath
+function makeRow(friend, right, sub) {
+  const d = document.createElement("div");
+  d.className = "row" + (selectedFriend && selectedFriend.uid === friend.uid ? " active" : "");
+  d.innerHTML = `<div class="avatar">${esc(initial(friend.displayName))}</div>
+    <div class="rowInfo"><div class="rowTop"><div class="rowName">${esc(friend.displayName)}</div><div class="rowTime">${esc(right)}</div></div>
+    <div class="rowSub">${esc(sub)}</div></div>`;
+  d.onclick = () => openChat(friend);
+  return d;
+}
+
+function listenToFriends() {
+  if (stopFriends) stopFriends();
+  stopFriends = onSnapshot(collection(db, "users", currentUser.uid, "friends"), async snap => {
+    const box = $("friends");
+    if (snap.empty) { box.innerHTML = '<div class="empty" style="padding:30px">No friends yet.</div>'; return; }
+    // FIX: Promise.all loads every friend's profile AT THE SAME TIME instead of one by one
+    const profiles = await Promise.all(snap.docs.map(d => getDoc(doc(db, "users", d.id))));
+    box.innerHTML = "";
+    profiles.filter(p => p.exists()).forEach(p => { const f = p.data(); box.appendChild(makeRow(f, "", "@" + f.username)); });
+  });
+}
+
+function listenToRecentChats() {
+  if (stopRecent) stopRecent();
+  const q = query(collection(db, "chats"), where("participants", "array-contains", currentUser.uid), orderBy("updatedAt", "desc"));
+  stopRecent = onSnapshot(q, async snap => {
+    const box = $("recentChats");
+    if (snap.empty) { box.innerHTML = '<div class="noChats">No recent chats yet.</div>'; return; }
+    const chats = snap.docs.map(d => d.data());
+    const profiles = await Promise.all(chats.map(c => getDoc(doc(db, "users", c.participants.find(u => u !== currentUser.uid)))));
+    box.innerHTML = "";
+    profiles.forEach((p, i) => { if (p.exists()) box.appendChild(makeRow(p.data(), timeOf(chats[i].updatedAt), chats[i].lastMessage || "")); });
+  }, err => { console.error("Recent chat error:", err); console.log("If Firebase asks for an index, open the link shown in this console."); });
+}
+
+/* ---------- Open chat ---------- */
+// FIX: opening a chat no longer writes to the database, so empty chats don't appear in Recent Chats.
+// The chat document is created later, when the first message is sent.
+function openChat(friend) {
+  selectedFriend = friend;
+  $("appLayout").classList.add("mobileChat");
+  $("chatName").textContent = friend.displayName;
+  $("chatStatus").textContent = "@" + friend.username;
+  $("chatAvatar").textContent = initial(friend.displayName);
+  if (stopMessages) stopMessages();
+
+  const q = query(collection(db, "chats", getChatId(currentUser.uid, friend.uid), "messages"), orderBy("createdAt", "asc"));
+  stopMessages = onSnapshot(q, snap => {
+    const box = $("messages");
+    box.innerHTML = "";
+    if (snap.empty) { box.innerHTML = '<div class="empty"><h2>👋 Start chatting</h2><p>Send your first message.</p></div>'; return; }
+    snap.forEach(m => {
+      const msg = m.data();
+      const div = document.createElement("div");
+      div.className = "message " + (msg.senderId === currentUser.uid ? "sent" : "received");
+      div.innerHTML = `${esc(msg.text)}<span class="time">${msg.createdAt ? timeOf(msg.createdAt) : "..."}</span>`;
+      box.appendChild(div);
+    });
+    box.scrollTop = box.scrollHeight;
+  }, err => { console.error(err); toast("Could not load messages."); });
+}
+
+/* ---------- Send ---------- */
+$("messageForm").addEventListener("submit", async e => {
+  e.preventDefault();
+  if (!selectedFriend) return toast("Choose a friend first.");
+  const input = $("messageInput");
+  const text = input.value.trim();
+  if (!text) return;
+  input.value = "";   // clear straight away so sending feels instant
+  const chatId = getChatId(currentUser.uid, selectedFriend.uid);
+  try {
+    await setDoc(doc(db, "chats", chatId), { participants: [currentUser.uid, selectedFriend.uid], lastMessage: text, updatedAt: serverTimestamp() }, { merge: true });
+    await addDoc(collection(db, "chats", chatId, "messages"), { text, senderId: currentUser.uid, receiverId: selectedFriend.uid, createdAt: serverTimestamp() });
+  } catch (err) { console.error(err); input.value = text; toast("Message could not be sent."); }   // put the text back if it failed
+});
+
+$("backButton").onclick = () => $("appLayout").classList.remove("mobileChat");
+
+window.togglePassword = function (inputId, button) {
+  const input = $(inputId);
+  const hidden = input.type === "password";
+  input.type = hidden ? "text" : "password";
+  button.textContent = hidden ? "🙈" : "👁️";
+};
+</script>
+</body>
+</html>
