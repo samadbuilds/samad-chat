@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<title>Samad Chat</title>
+<title>NaijaChat</title>
 <style>
 /* Colours live in variables: change --accent here and the whole app changes */
 :root{--bg:#071e16;--panel:#10251d;--panel2:#183129;--hover:#19372b;--line:#254238;--accent:#25d366;--onaccent:#062513;--mute:#789087;--sent:#005c4b;--chatbg:#091811;--text:#fff;--field:#081810}
@@ -192,7 +192,7 @@ dialog h3{font-size:14px;margin-top:20px}
 <div id="app">
  <div class="app" id="appLayout">
   <aside class="sidebar">
-   <div class="sidebarTop"><h2 id="tabTitle">Samad Chat</h2></div>
+   <div class="sidebarTop"><h2 id="tabTitle">NaijaChat</h2></div>
    <section class="panel active" id="panelChats">
    <div class="search"><input id="friendSearch" type="text" placeholder="Search chats or a new username..." autocomplete="off"></div>
    <div id="searchResult" class="searchResult"></div>
@@ -294,11 +294,29 @@ dialog h3{font-size:14px;margin-top:20px}
 <dialog id="msgMenu"><div class="choices menu" id="msgActions"></div><form method="dialog"><button class="mainButton">Cancel</button></form></dialog>
 <dialog id="forwardBox"><h2>Forward to</h2><div class="choices menu" id="forwardList"></div><form method="dialog"><button class="mainButton">Cancel</button></form></dialog>
 
-<dialog id="viewer"><div id="viewerHead"></div><div id="viewerBody"></div><div class="choices"><button type="button" id="viewerDelete">Delete</button><button type="button" id="viewerNext">Next</button><button type="button" id="viewerClose">Close</button></div></dialog>
+<dialog id="viewer"><div id="viewerHead"></div><div id="viewerBody"></div><div id="viewerReply" style="display:flex;gap:8px;margin-bottom:12px"><input id="replyInput" type="text" maxlength="500" placeholder="Reply..." style="flex:1;min-width:0;padding:11px;border-radius:20px;border:1px solid var(--line);background:var(--field);color:var(--text)"><button type="button" class="addFriend" id="replySend">Send</button></div><div class="choices"><button type="button" id="viewerDelete">Delete</button><button type="button" id="viewerNext">Next</button><button type="button" id="viewerClose">Close</button></div></dialog>
 <dialog id="personBox"><div class="avatar bigAvatar" id="personAvatar"></div><h2 id="personName" style="text-align:center"></h2><button class="mainButton" id="personMessage" type="button">Message</button><h3></h3><button class="mainButton" id="personAdd" type="button">Add friend</button><h3></h3><form method="dialog"><button class="mainButton">Close</button></form></dialog>
 <dialog id="pinBox"><h2>Enter chat PIN</h2><div class="formGroup"><input id="pinInput" type="password" inputmode="numeric" maxlength="6"></div><button class="mainButton" id="pinOk" type="button">Unlock</button><h3></h3><form method="dialog"><button class="mainButton">Cancel</button></form><p class="hint">Forgot it? Log out and log in again.</p></dialog>
 <div id="toast" class="toast"></div>
 
+<script>
+// Plain script: the Login / Sign Up tabs work even if Firebase is slow or blocked
+(function () {
+  var get = function (id) { return document.getElementById(id); };
+  ["login", "signup"].forEach(function (name) {
+    get(name + "Tab").addEventListener("click", function () {
+      get("loginTab").classList.toggle("active", name === "login");
+      get("signupTab").classList.toggle("active", name === "signup");
+      get("loginForm").style.display = name === "login" ? "block" : "none";
+      get("signupForm").style.display = name === "signup" ? "block" : "none";
+    });
+    get(name + "Form").addEventListener("submit", function (e) {
+      e.preventDefault();
+      if (!window.appReady) alert("Still loading. Check your network, then refresh. Use Chrome, not the browser inside WhatsApp.");
+    });
+  });
+})();
+</script>
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/12.18.0/firebase-app.js";
 import { getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut, onAuthStateChanged, deleteUser, EmailAuthProvider, reauthenticateWithCredential, updatePassword }
@@ -323,7 +341,7 @@ let stopMessages = null, stopFriends = null, stopRecent = null;
 let signingUp = false;   // FIX 1: tells onAuthStateChanged to wait while signup is still saving the profile
 
 const $ = id => document.getElementById(id);
-const EMPTY_START = '<div class="empty"><h2>💬 Samad Chat</h2><p>Select a friend to start chatting.</p></div>';
+const EMPTY_START = '<div class="empty"><h2>💬 NaijaChat</h2><p>Select a friend to start chatting.</p></div>';
 const initial = n => (n || "?").charAt(0).toUpperCase();
 const getChatId = (a, b) => [a, b].sort().join("_");
 const timeOf = ts => ts ? ts.toDate().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "";
@@ -873,9 +891,21 @@ function showStory() {
   $("viewerHead").innerHTML = `<b>${esc(mine ? "You" : person.displayName)}</b> <small>${timeOf(st.createdAt)} · ${i + 1}/${items.length}</small>`;
   $("viewerBody").innerHTML = `${safePhoto(st.photo) ? `<img src="${st.photo}" alt="Status picture">` : ""}<p>${esc(st.text)}</p>`;
   $("viewerDelete").style.display = mine ? "" : "none";
+  $("viewerReply").style.display = mine ? "none" : "flex";
+  $("replyInput").value = "";
 }
 const nextStory = () => { if (++story.i >= story.items.length) return $("viewer").close(); showStory(); };
 $("viewerNext").onclick = $("viewerBody").onclick = nextStory;
+// A status reply goes to that friend's private chat, quoting the status
+$("replySend").onclick = async () => {
+  const text = $("replyInput").value.trim(), { person, items, i } = story;
+  if (!text) return;
+  const replyTo = { name: person.displayName + "'s status", text: (items[i].text || "📷 Photo").slice(0, 80) };
+  $("replySend").disabled = true;
+  try { await sendMessage({ uid: person.uid }, text, { replyTo }); $("viewer").close(); toast("Reply sent"); }
+  catch (err) { console.error(err); alert("Reply could not be sent."); }
+  $("replySend").disabled = false;
+};
 $("viewerClose").onclick = () => $("viewer").close();
 $("viewerDelete").onclick = async () => {
   try { await deleteDoc(story.items[story.i].ref); $("viewer").close(); loadStatuses(); }
@@ -967,7 +997,7 @@ function showTab(name) {
   if (selectedFriend || selectedGroup) $("backButton").click();
   document.querySelectorAll(".panel").forEach(p => p.classList.toggle("active", p.id === "panel" + name));
   document.querySelectorAll("[data-tab]").forEach(b => b.classList.toggle("active", b.dataset.tab === name));
-  $("tabTitle").textContent = name === "Chats" ? "Samad Chat" : name;
+  $("tabTitle").textContent = name === "Chats" ? "NaijaChat" : name;
   if (name === "Status" && currentProfile) loadStatuses();
   if (name === "Games") showGames();
   if (name === "Profile") fillProfile();
@@ -1283,6 +1313,7 @@ window.togglePassword = function (inputId, button) {
   input.type = hidden ? "text" : "password";
   button.textContent = hidden ? "🙈" : "👁️";
 };
+window.appReady = true;
 </script>
 </body>
 </html>
