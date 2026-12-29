@@ -1099,11 +1099,12 @@ function listenToFriends() {
 
 function listenToRecentChats() {
   if (stopRecent) stopRecent();
-  const q = query(collection(db, "chats"), where("participants", "array-contains", currentUser.uid), orderBy("updatedAt", "desc"));
+  const q = query(collection(db, "chats"), where("participants", "array-contains", currentUser.uid));
   stopRecent = onSnapshot(q, async snap => {
     const box = $("recentChats");
     if (snap.empty) { box.innerHTML = '<div class="noChats">No recent chats yet.</div>'; return; }
     const chats = snap.docs.map(d => d.data());
+    chats.sort((a, b) => (b.updatedAt?.toMillis?.() || Date.now()) - (a.updatedAt?.toMillis?.() || Date.now()));
     chats.forEach(c => {
       const other = c.participants.find(u => u !== currentUser.uid);
       readTimes[other] = c.readAt?.[other]?.toMillis?.() || 0;
