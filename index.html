@@ -65,8 +65,6 @@ dialog h3{font-size:14px;margin-top:20px}
 .board{display:grid;grid-template-columns:repeat(3,54px);gap:4px;margin:6px 0}
 .board button{height:54px;font-size:26px;font-weight:bold;border:none;border-radius:8px;background:var(--panel);color:var(--text)}
 .birthday{margin:0 15px 8px;padding:10px;border-radius:10px;background:var(--panel2);font-size:13px}
-.statusCard{margin-bottom:12px;padding:10px;border-radius:10px;background:var(--panel2);white-space:pre-wrap}
-.statusCard img{display:block;width:100%;border-radius:8px;margin-top:8px}
 .panel{display:none;flex:1;min-height:0;overflow-y:auto}
 .panel.active{display:block}
 .panel .recentChats,.panel .friends{max-height:none!important;overflow:visible}
@@ -88,6 +86,20 @@ dialog h3{font-size:14px;margin-top:20px}
 .tick{margin-left:4px}
 .tick.read{color:#34b7f1;font-weight:bold}
 .onlyGroups #recentChats,.onlyGroups #recentTitle,.onlyGroups #friends,.onlyGroups #friendsTitle,.onlyGroups #birthdays,.onlyUnread #friends,.onlyUnread #friendsTitle,.onlyUnread #birthdays{display:none}
+.option{display:flex;gap:10px;margin-bottom:12px;font-size:14px;align-items:center}
+.hint{font-size:12px;opacity:.7;margin:8px 0}
+.profilePage h3{margin:22px 0 10px;font-size:14px;color:var(--accent)}
+.cards{display:flex;gap:10px;overflow-x:auto;padding-bottom:8px}
+.statusCard{position:relative;flex:0 0 110px;height:180px;border-radius:16px;background:var(--panel2) center/cover;padding:10px;display:flex;flex-direction:column;cursor:pointer;overflow:hidden}
+.statusCard .ring{width:max-content;border-radius:50%;border:3px solid var(--line);padding:1px}
+.statusCard .ring.fresh{border-color:var(--accent)}
+.statusCard p{flex:1;overflow:hidden;font-size:12px;margin-top:6px}
+.statusCard b{font-size:13px;text-shadow:0 1px 3px var(--bg)}
+.plus{position:absolute;top:40px;left:42px;width:24px;height:24px;border-radius:50%;border:none;background:var(--accent);color:var(--onaccent);font-weight:bold}
+#viewerBody{min-height:220px;margin:12px 0;text-align:center;font-size:20px;white-space:pre-wrap}
+#viewerBody img{max-width:100%;max-height:60vh;border-radius:10px}
+.locked .rowSub{font-size:0}
+.locked .rowSub::after{content:"🔒 Locked chat";font-size:12px}
 .logout{border:1px solid #315448;background:var(--panel2);color:#aebdb7;padding:8px 10px;border-radius:8px}
 .search{padding:14px}
 .search input{width:100%;padding:12px;border-radius:10px;border:none;outline:none;background:var(--panel2);color:var(--text)}
@@ -196,11 +208,12 @@ dialog h3{font-size:14px;margin-top:20px}
    <div id="friends" class="friends"></div>
    </section>
    <section class="panel" id="panelStatus" style="padding:15px">
- <div class="formGroup"><input id="statusText" type="text" maxlength="200" placeholder="What's on your mind?"></div>
- <label class="fileButton">Add a picture (optional)<input id="statusPhoto" type="file" accept="image/*"></label>
- <button class="mainButton" id="postStatus" type="button">Post status</button>
- <div id="statusList" style="margin:16px 0"></div>
-
+    <div id="statusList" class="cards"></div>
+    <div id="composer" style="display:none;margin-top:16px">
+     <div class="formGroup"><input id="statusText" type="text" maxlength="200" placeholder="What's on your mind?"></div>
+     <label class="fileButton">Add a picture (optional)<input id="statusPhoto" type="file" accept="image/*"></label>
+     <button class="mainButton" id="postStatus" type="button">Post status</button>
+    </div>
    </section>
    <section class="panel" id="panelGames"><div class="sectionTitle">X and O: pick a friend</div><div id="gameList"></div></section>
    <section class="panel profilePage" id="panelProfile">
@@ -209,33 +222,10 @@ dialog h3{font-size:14px;margin-top:20px}
       <div class="avatar" id="myAvatar">?</div>
       <div><div class="name" id="myName">User</div><div class="username" id="myUsername">@user</div></div>
      </button>
-     <button class="logout" id="logoutButton" type="button">Logout</button>
+     
     </div>
    
-   </section>
-   <nav class="bottomNav"><button type="button" data-tab="Chats" class="active"><span class="pill"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v13H8l-4 4z"/><path d="M8 9h8M8 13h5"/></svg></span><b id="navBadge"></b><span>Chats</span></button><button type="button" data-tab="Status"><span class="pill"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke-dasharray="11 3"/><circle cx="12" cy="12" r="4"/></svg></span><span>Status</span></button><button type="button" data-tab="Games"><span class="pill"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="7" width="20" height="11" rx="5"/><path d="M8 10v5M5.500 12.500h5M16 11h.01M18 14h.01"/></svg></span><span>Games</span></button><button type="button" data-tab="Profile"><span class="pill"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg></span><span>Profile</span></button></nav>
-  </aside>
-
-  <main class="chat">
-   <header class="chatHeader">
-    <button id="backButton" class="backButton" type="button">←</button>
-    <div class="avatar" id="chatAvatar">?</div>
-    <div><div class="chatName" id="chatName">Select a friend</div><div class="chatStatus" id="chatStatus">Choose someone to chat with</div></div>
-    <button id="gameButton" class="addFriend" type="button" style="display:none;margin-left:auto">Play X O</button>
-    <button id="inviteButton" class="addFriend" type="button" style="display:none;margin-left:auto">Group info</button>
-   </header>
-   <div id="messages" class="messages"></div>
-   <div class="composeBar" id="composeBar"><span id="composeText"></span><button type="button" class="logout" id="cancelCompose">✕</button></div>
-   <form id="messageForm" class="sendArea">
-    <input id="messageInput" type="text" placeholder="Type a message..." autocomplete="off">
-    <button class="sendButton" type="submit">➤</button>
-   </form>
-  </main>
- </div>
-</div>
-<dialog id="settings">
- <h2>Profile settings</h2>
- <div class="avatar bigAvatar" id="previewAvatar">?</div>
+    <div class="avatar bigAvatar" id="previewAvatar">?</div>
  <label class="fileButton">Choose profile picture<input id="photoInput" type="file" accept="image/*" hidden></label>
  <div class="formGroup"><label>Your name</label><input id="editName" type="text" maxlength="30"></div>
  <div class="formGroup"><label>Birthday (friends see the day and month)</label><input id="editBirthday" type="date"></div>
@@ -247,13 +237,44 @@ dialog h3{font-size:14px;margin-top:20px}
   <button type="button" data-wall="">Default</button><button type="button" data-wall="ocean">Ocean</button><button type="button" data-wall="sunset">Sunset</button>
   <label class="fileButton" style="margin:0">My photo<input id="wallInput" type="file" accept="image/*" hidden></label>
  </div>
+ <h3>Privacy</h3>
+ <label class="option"><input type="checkbox" id="optRead"> Send read receipts (blue ticks)</label>
+ <label class="option"><input type="checkbox" id="optOnline"> Show when I'm online / last seen</label>
+ <h3>Chat lock</h3>
+ <div class="formGroup"><input id="newPin" type="password" inputmode="numeric" maxlength="6" placeholder="4 to 6 digit PIN"></div>
+ <button class="mainButton" id="savePin" type="button">Save PIN</button>
+ <p class="hint">Then open a chat and tap 🔓 to lock it.</p>
  <h3>Change password</h3>
  <div class="formGroup"><input id="oldPass" type="password" placeholder="Current password" autocomplete="current-password"></div>
  <div class="formGroup"><input id="newPass" type="password" placeholder="New password (6+ characters)" autocomplete="new-password"></div>
  <button class="mainButton" id="changePass" type="button">Change password</button>
  <h3></h3>
- <form method="dialog"><button class="mainButton">Close</button></form>
-</dialog>
+
+ <h3></h3>
+ <button class="logout" style="width:100%" id="logoutButton" type="button">Logout</button>
+   </section>
+   <nav class="bottomNav"><button type="button" data-tab="Chats" class="active"><span class="pill"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v13H8l-4 4z"/><path d="M8 9h8M8 13h5"/></svg></span><b id="navBadge"></b><span>Chats</span></button><button type="button" data-tab="Status"><span class="pill"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke-dasharray="11 3"/><circle cx="12" cy="12" r="4"/></svg></span><span>Status</span></button><button type="button" data-tab="Games"><span class="pill"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="7" width="20" height="11" rx="5"/><path d="M8 10v5M5.500 12.500h5M16 11h.01M18 14h.01"/></svg></span><span>Games</span></button><button type="button" data-tab="Profile"><span class="pill"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg></span><span>Profile</span></button></nav>
+  </aside>
+
+  <main class="chat">
+   <header class="chatHeader">
+    <button id="backButton" class="backButton" type="button">←</button>
+    <div class="avatar" id="chatAvatar">?</div>
+    <div><div class="chatName" id="chatName">Select a friend</div><div class="chatStatus" id="chatStatus">Choose someone to chat with</div></div>
+    <button id="lockButton" class="logout" type="button" style="display:none;margin-left:auto">🔓</button>
+    <button id="gameButton" class="addFriend" type="button" style="display:none;margin-left:8px">Play X O</button>
+    <button id="inviteButton" class="addFriend" type="button" style="display:none;margin-left:8px">Group info</button>
+   </header>
+   <div id="messages" class="messages"></div>
+   <div class="composeBar" id="composeBar"><span id="composeText"></span><button type="button" class="logout" id="cancelCompose">✕</button></div>
+   <form id="messageForm" class="sendArea">
+    <input id="messageInput" type="text" placeholder="Type a message..." autocomplete="off">
+    <button class="sendButton" type="submit">➤</button>
+   </form>
+  </main>
+ </div>
+</div>
+
 <dialog id="groupInfo">
  <h2 id="infoTitle">Group</h2>
  <div id="adminTools">
@@ -273,6 +294,9 @@ dialog h3{font-size:14px;margin-top:20px}
 <dialog id="msgMenu"><div class="choices menu" id="msgActions"></div><form method="dialog"><button class="mainButton">Cancel</button></form></dialog>
 <dialog id="forwardBox"><h2>Forward to</h2><div class="choices menu" id="forwardList"></div><form method="dialog"><button class="mainButton">Cancel</button></form></dialog>
 
+<dialog id="viewer"><div id="viewerHead"></div><div id="viewerBody"></div><div class="choices"><button type="button" id="viewerDelete">Delete</button><button type="button" id="viewerNext">Next</button><button type="button" id="viewerClose">Close</button></div></dialog>
+<dialog id="personBox"><div class="avatar bigAvatar" id="personAvatar"></div><h2 id="personName" style="text-align:center"></h2><button class="mainButton" id="personMessage" type="button">Message</button><h3></h3><button class="mainButton" id="personAdd" type="button">Add friend</button><h3></h3><form method="dialog"><button class="mainButton">Close</button></form></dialog>
+<dialog id="pinBox"><h2>Enter chat PIN</h2><div class="formGroup"><input id="pinInput" type="password" inputmode="numeric" maxlength="6"></div><button class="mainButton" id="pinOk" type="button">Unlock</button><h3></h3><form method="dialog"><button class="mainButton">Cancel</button></form><p class="hint">Forgot it? Log out and log in again.</p></dialog>
 <div id="toast" class="toast"></div>
 
 <script type="module">
@@ -344,14 +368,15 @@ function showWallpaper(value) {
 
 /* ---------- Settings window ---------- */
 let newPhoto = "";
-$("openSettings").onclick = () => {
+function fillProfile() {
   if (!currentProfile) return;
   newPhoto = currentProfile.photo || "";
   $("editName").value = currentProfile.displayName;
   $("editBirthday").value = currentProfile.birthday ? "2000-" + currentProfile.birthday : "";
   paintAvatar($("previewAvatar"), currentProfile);
-  $("settings").showModal();
-};
+  $("optRead").checked = pref("read");
+  $("optOnline").checked = pref("online");
+}
 $("photoInput").onchange = async e => {
   const file = e.target.files[0]; if (!file) return;
   try {
@@ -366,7 +391,6 @@ $("saveProfile").onclick = async () => {
   try {
     await updateDoc(doc(db, "users", currentUser.uid), { displayName, photo: newPhoto, birthday: $("editBirthday").value.slice(5) });
     await loadProfile();
-    $("settings").close();
     toast("Profile saved");
   } catch (err) { console.error(err); alert(firebaseError(err)); }
 };
@@ -390,7 +414,7 @@ let stopPresence = null, heartbeat = null, typingHide = null, lastTypingSent = 0
 const saveMine = data => currentUser
   ? updateDoc(doc(db, "users", currentUser.uid), data).catch(err => console.error(err))
   : Promise.resolve();
-const setOnline = online => saveMine(online
+const setOnline = online => currentUser && !pref("online") ? saveMine({ online: false, lastSeen: null }) : saveMine(online
   ? { online: true, lastSeen: serverTimestamp() }
   : { online: false, lastSeen: serverTimestamp(), typingTo: "" });
 
@@ -489,6 +513,7 @@ function resetInput() {
   $("messageInput").placeholder = "Type a message...";
   $("inviteButton").style.display = "none";
   $("gameButton").style.display = "none";
+  $("lockButton").style.display = "none";
   $("groupInfo").close();
 }
 
@@ -512,8 +537,21 @@ async function showMembers() {
       };
       row.appendChild(button);
     }
+    if (person.uid !== currentUser.uid) {
+      row.querySelector(".avatar").onclick = row.querySelector(".userResultInfo").onclick = () => showPerson(person);
+    }
     box.appendChild(row);
   });
+}
+
+function showPerson(person) {
+  paintAvatar($("personAvatar"), person);
+  $("personName").textContent = person.displayName;
+  const friend = friendList.some(f => f.uid === person.uid);
+  $("personAdd").style.display = friend ? "none" : "";
+  $("personAdd").onclick = () => { $("personBox").close(); $("groupInfo").close(); sendRequest(person.uid); };
+  $("personMessage").onclick = () => { $("personBox").close(); $("groupInfo").close(); openChat(person); };
+  $("personBox").showModal();
 }
 
 function fillGroupInfo() {
@@ -581,13 +619,15 @@ function listenToGroups() {
       const row = document.createElement("div");
       row.className = "row";
       row.innerHTML = `<div class="avatar">${esc(initial(g.name))}</div><div class="rowInfo"><div class="rowName">${esc(g.name)}</div><div class="rowSub">${esc(g.lastMessage)}</div></div>${g.unread?.[currentUser.uid] > 0 ? `<span class="badge">${Number(g.unread[currentUser.uid])}</span>` : ""}`;
+      row.dataset.id = g.id;
       row.onclick = () => openGroup(g);
       box.appendChild(row);
     });
   }, err => { console.error(err); $("groups").innerHTML = '<div class="noChats">Could not load groups. Check your rules.</div>'; });
 }
 
-function openGroup(group) {
+function openGroup(group, unlocked) {
+  if (!unlocked && isLocked(group.id)) return askPin().then(ok => ok && openGroup(group, true));
   stopTyping(); resetInput();
   if (stopPresence) stopPresence();
   if (stopMessages) stopMessages();
@@ -595,6 +635,7 @@ function openGroup(group) {
   $("appLayout").classList.add("mobileChat");
   $("chatName").textContent = group.name;
   applyGroup();
+  showLockButton();
   paintAvatar($("chatAvatar"), { displayName: group.name });
   $("inviteButton").style.display = "block";
   const q = query(collection(db, "groups", group.id, "messages"), orderBy("createdAt", "asc"));
@@ -629,7 +670,7 @@ function markRead() {
   if (!currentUser || !viewing() || !openTarget()) return;
   const ref = selectedGroup ? doc(db, "groups", selectedGroup.id) : doc(db, "chats", getChatId(currentUser.uid, selectedFriend.uid));
   const data = { ["unread." + currentUser.uid]: 0 };
-  if (!selectedGroup) data["readAt." + currentUser.uid] = serverTimestamp();
+  if (!selectedGroup && pref("read")) data["readAt." + currentUser.uid] = serverTimestamp();
   updateDoc(ref, data).catch(() => {});   // a brand new chat has nothing to reset
 }
 document.addEventListener("visibilitychange", markRead);
@@ -809,19 +850,37 @@ async function loadStatuses() {
       return snap.docs.map(d => ({ person, ref: d.ref, ...d.data() }));
     } catch (err) { console.error(err); return []; }
   }));
-  const list = results.flat();
-  box.innerHTML = list.length ? "" : "No status updates yet.";
-  list.forEach(st => {
+  box.innerHTML = "";
+  people.forEach((person, i) => {
+    const items = results[i].slice().reverse();   // oldest first, like a story
+    const mine = person.uid === currentUser.uid;
+    if (!items.length && !mine) return;
+    const latest = items[items.length - 1];
     const card = document.createElement("div");
     card.className = "statusCard";
-    const mine = st.person.uid === currentUser.uid;
-    card.innerHTML = `<b>${esc(mine ? "You" : st.person.displayName)}</b> <small>${timeOf(st.createdAt)}</small><div>${esc(st.text)}</div>${safePhoto(st.photo) ? `<img src="${st.photo}" alt="Status picture">` : ""}`;
-    if (mine) addChoice(card, "Delete", async () => {
-      try { await deleteDoc(st.ref); loadStatuses(); } catch (err) { alert(firebaseError(err)); }
-    });
+    if (latest && safePhoto(latest.photo)) card.style.backgroundImage = `url(${latest.photo})`;
+    card.innerHTML = `<div class="ring${items.length ? " fresh" : ""}">${avatarHTML(person)}</div>
+      <p>${latest && !safePhoto(latest.photo) ? esc(latest.text) : ""}</p><b>${esc(mine ? "My status" : person.displayName)}</b>${mine ? '<button type="button" class="plus">+</button>' : ""}`;
+    card.onclick = () => items.length ? openViewer(person, items) : $("composer").style.display = "block";
+    if (mine) card.querySelector(".plus").onclick = e => { e.stopPropagation(); $("composer").style.display = "block"; $("statusText").focus(); };
     box.appendChild(card);
   });
 }
+let story = null;
+function openViewer(person, items) { story = { person, items, i: 0 }; showStory(); $("viewer").showModal(); }
+function showStory() {
+  const { person, items, i } = story, st = items[i], mine = person.uid === currentUser.uid;
+  $("viewerHead").innerHTML = `<b>${esc(mine ? "You" : person.displayName)}</b> <small>${timeOf(st.createdAt)} · ${i + 1}/${items.length}</small>`;
+  $("viewerBody").innerHTML = `${safePhoto(st.photo) ? `<img src="${st.photo}" alt="Status picture">` : ""}<p>${esc(st.text)}</p>`;
+  $("viewerDelete").style.display = mine ? "" : "none";
+}
+const nextStory = () => { if (++story.i >= story.items.length) return $("viewer").close(); showStory(); };
+$("viewerNext").onclick = $("viewerBody").onclick = nextStory;
+$("viewerClose").onclick = () => $("viewer").close();
+$("viewerDelete").onclick = async () => {
+  try { await deleteDoc(story.items[story.i].ref); $("viewer").close(); loadStatuses(); }
+  catch (err) { alert(firebaseError(err)); }
+};
 /* ---------- Search and filters ---------- */
 let chatFilter = "all";
 function applyFilter() {
@@ -830,6 +889,7 @@ function applyFilter() {
     const name = row.querySelector(".rowName").textContent.toLowerCase();
     const show = name.includes(word) && (chatFilter !== "unread" || row.querySelector(".badge"));
     row.style.display = show ? "" : "none";
+    row.classList.toggle("locked", !!currentUser && isLocked(row.dataset.id));
   });
   // Hide the sections that don't belong to the chosen filter
   $("panelChats").classList.toggle("onlyGroups", chatFilter === "groups");
@@ -855,6 +915,53 @@ function paintTicks() {
   });
 }
 
+/* ---------- Privacy settings (saved on this phone) ---------- */
+const myKey = name => name + "_" + currentUser.uid;
+const pref = name => recall(myKey(name)) !== "off";
+$("optRead").onchange = e => remember(myKey("read"), e.target.checked ? "on" : "off");
+$("optOnline").onchange = e => { remember(myKey("online"), e.target.checked ? "on" : "off"); setOnline(true); };
+
+/* ---------- Chat lock ---------- */
+async function scramble(pin) {   // we store a fingerprint of the PIN, not the PIN
+  const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(currentUser.uid + pin));
+  return [...new Uint8Array(bytes)].map(b => b.toString(16).padStart(2, "0")).join("");
+}
+const lockedList = () => recall(myKey("locked")).split(",").filter(Boolean);
+const isLocked = id => lockedList().includes(id);
+function askPin() {
+  return new Promise(done => {
+    let ok = false;
+    $("pinInput").value = "";
+    $("pinOk").onclick = async () => {
+      if (await scramble($("pinInput").value) !== recall(myKey("pin"))) return toast("Wrong PIN"), alert("Wrong PIN");
+      ok = true; $("pinBox").close();
+    };
+    $("pinBox").onclose = () => done(ok);
+    $("pinBox").showModal();
+  });
+}
+$("savePin").onclick = async () => {
+  const pin = $("newPin").value;
+  if (!/^\d{4,6}$/.test(pin)) return alert("Use 4 to 6 digits.");
+  if (recall(myKey("pin")) && !(await askPin())) return;   // changing needs the old PIN
+  remember(myKey("pin"), await scramble(pin));
+  $("newPin").value = ""; toast("PIN saved");
+};
+const openId = () => selectedGroup ? selectedGroup.id : selectedFriend?.uid;
+function showLockButton() {
+  $("lockButton").style.display = "block";
+  $("lockButton").textContent = isLocked(openId()) ? "🔒" : "🔓";
+}
+$("lockButton").onclick = async () => {
+  const id = openId();
+  if (!recall(myKey("pin"))) return toast("First set a PIN in Profile.");
+  if (isLocked(id)) {
+    if (!(await askPin())) return;
+    remember(myKey("locked"), lockedList().filter(x => x !== id).join(","));
+  } else remember(myKey("locked"), [...lockedList(), id].join(","));
+  showLockButton(); applyFilter();
+};
+
 /* ---------- Bottom tabs ---------- */
 function showTab(name) {
   if (selectedFriend || selectedGroup) $("backButton").click();
@@ -863,6 +970,7 @@ function showTab(name) {
   $("tabTitle").textContent = name === "Chats" ? "Samad Chat" : name;
   if (name === "Status" && currentProfile) loadStatuses();
   if (name === "Games") showGames();
+  if (name === "Profile") fillProfile();
 }
 document.querySelectorAll("[data-tab]").forEach(b => b.onclick = () => showTab(b.dataset.tab));
 
@@ -871,7 +979,7 @@ function showGames() {
   box.innerHTML = friendList.length ? "" : '<div class="noChats">Add a friend first.</div>';
   friendList.forEach(friend => {
     const row = makeRow(friend, "", "Tap to start a new game");
-    row.onclick = () => { showTab("Chats"); openChat(friend); $("gameButton").click(); };
+    row.onclick = async () => { if (isLocked(friend.uid) && !(await askPin())) return; showTab("Chats"); openChat(friend, true); $("gameButton").click(); };
     box.appendChild(row);
   });
 }
@@ -889,6 +997,7 @@ $("postStatus").onclick = async () => {
     const photo = file ? await shrink(file, 800) : "";
     await addDoc(collection(db, "users", currentUser.uid, "statuses"), { text, photo, createdAt: serverTimestamp() });
     $("statusText").value = $("statusPhoto").value = "";
+    $("composer").style.display = "none";
     await loadStatuses();
   } catch (err) { console.error(err); alert(firebaseError(err)); }
   button.disabled = false;
@@ -1001,6 +1110,7 @@ $("loginForm").addEventListener("submit", async e => {
 });
 $("logoutButton").onclick = async () => {
   clearInterval(heartbeat);
+  remember(myKey("pin"), ""); remember(myKey("locked"), "");   // logging in again needs your password
   await Promise.race([setOnline(false), new Promise(r => setTimeout(r, 1500))]);
   signOut(auth);
 };
@@ -1038,7 +1148,7 @@ function leaveApp() {
   $("friends").innerHTML = ""; $("recentChats").innerHTML = ""; $("messages").innerHTML = EMPTY_START;
   $("searchResult").style.display = "none"; $("friendSearch").value = "";
   $("chatName").textContent = "Select a friend"; $("chatStatus").textContent = "Choose someone to chat with"; $("chatAvatar").textContent = "?"; $("chatAvatar").style.backgroundImage = "";
-  $("myAvatar").style.backgroundImage = ""; $("settings").close(); showWallpaper("");
+  $("myAvatar").style.backgroundImage = ""; showWallpaper("");
   $("appLayout").classList.remove("mobileChat");
   $("authScreen").style.display = "flex"; $("app").style.display = "none";
 }
@@ -1079,6 +1189,7 @@ function makeRow(friend, right, sub, unread) {
   d.innerHTML = `${avatarHTML(friend)}
     <div class="rowInfo"><div class="rowTop"><div class="rowName">${esc(friend.displayName)}</div><div class="rowTime">${esc(right)}</div></div>
     <div class="rowSub">${esc(sub)}</div></div>${unread > 0 ? `<span class="badge">${Number(unread)}</span>` : ""}`;
+  d.dataset.id = friend.uid;
   d.onclick = () => openChat(friend);
   return d;
 }
@@ -1119,7 +1230,8 @@ function listenToRecentChats() {
 /* ---------- Open chat ---------- */
 // FIX: opening a chat no longer writes to the database, so empty chats don't appear in Recent Chats.
 // The chat document is created later, when the first message is sent.
-function openChat(friend) {
+function openChat(friend, unlocked) {
+  if (!unlocked && isLocked(friend.uid)) return askPin().then(ok => ok && openChat(friend, true));
   stopTyping();
   selectedGroup = null; resetInput();
   selectedFriend = friend;
@@ -1130,6 +1242,7 @@ function openChat(friend) {
   if (stopMessages) stopMessages();
   watchFriend(friend);
   $("gameButton").style.display = "block";
+  showLockButton();
   markRead();
 
   const q = query(collection(db, "chats", getChatId(currentUser.uid, friend.uid), "messages"), orderBy("createdAt", "asc"));
