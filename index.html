@@ -100,6 +100,8 @@ dialog h3{font-size:14px;margin-top:20px}
 #viewerBody img{max-width:100%;max-height:60vh;border-radius:10px}
 .locked .rowSub{font-size:0}
 .locked .rowSub::after{content:"🔒 Locked chat";font-size:12px}
+.sender{display:flex;align-items:center;gap:6px;color:var(--accent);margin-bottom:4px;cursor:pointer}
+.avatar.mini{width:26px;height:26px;min-width:26px;font-size:12px}
 .logout{border:1px solid #315448;background:var(--panel2);color:#aebdb7;padding:8px 10px;border-radius:8px}
 .search{padding:14px}
 .search input{width:100%;padding:12px;border-radius:10px;border:none;outline:none;background:var(--panel2);color:var(--text)}
@@ -197,6 +199,7 @@ dialog h3{font-size:14px;margin-top:20px}
    <div class="search"><input id="friendSearch" type="text" placeholder="Search chats or a new username..." autocomplete="off"></div>
    <div id="searchResult" class="searchResult"></div>
    <div class="chips"><button type="button" data-filter="all" class="active">All</button><button type="button" data-filter="unread">Unread</button><button type="button" data-filter="groups">Groups</button></div>
+   <button type="button" class="birthday" id="notifyBanner" style="display:none;border:none;color:var(--text);text-align:left">🔔 Tap here to get message notifications</button>
    <div id="birthdays"></div>
    <div id="requests"></div>
    <div class="sectionTitle">Groups</div>
@@ -237,6 +240,8 @@ dialog h3{font-size:14px;margin-top:20px}
   <button type="button" data-wall="">Default</button><button type="button" data-wall="ocean">Ocean</button><button type="button" data-wall="sunset">Sunset</button>
   <label class="fileButton" style="margin:0">My photo<input id="wallInput" type="file" accept="image/*" hidden></label>
  </div>
+ <h3>Notifications</h3>
+ <button class="mainButton" id="enableNotify" type="button">Turn on notifications</button>
  <h3>Privacy</h3>
  <label class="option"><input type="checkbox" id="optRead"> Send read receipts (blue ticks)</label>
  <label class="option"><input type="checkbox" id="optOnline"> Show when I'm online / last seen</label>
@@ -295,7 +300,7 @@ dialog h3{font-size:14px;margin-top:20px}
 <dialog id="forwardBox"><h2>Forward to</h2><div class="choices menu" id="forwardList"></div><form method="dialog"><button class="mainButton">Cancel</button></form></dialog>
 
 <dialog id="viewer"><div id="viewerHead"></div><div id="viewerBody"></div><div id="viewerReply" style="display:flex;gap:8px;margin-bottom:12px"><input id="replyInput" type="text" maxlength="500" placeholder="Reply..." style="flex:1;min-width:0;padding:11px;border-radius:20px;border:1px solid var(--line);background:var(--field);color:var(--text)"><button type="button" class="addFriend" id="replySend">Send</button></div><div class="choices"><button type="button" id="viewerDelete">Delete</button><button type="button" id="viewerNext">Next</button><button type="button" id="viewerClose">Close</button></div></dialog>
-<dialog id="personBox"><div class="avatar bigAvatar" id="personAvatar"></div><h2 id="personName" style="text-align:center"></h2><button class="mainButton" id="personMessage" type="button">Message</button><h3></h3><button class="mainButton" id="personAdd" type="button">Add friend</button><h3></h3><form method="dialog"><button class="mainButton">Close</button></form></dialog>
+<dialog id="personBox"><div class="avatar bigAvatar" id="personAvatar"></div><h2 id="personName" style="text-align:center"></h2><div id="personDetails" style="text-align:center;font-size:14px;line-height:1.9;margin-bottom:14px;overflow-wrap:anywhere"></div><button class="mainButton" id="personMessage" type="button">Message</button><h3></h3><button class="mainButton" id="personAdd" type="button">Add friend</button><h3></h3><form method="dialog"><button class="mainButton">Close</button></form></dialog>
 <dialog id="pinBox"><h2>Enter chat PIN</h2><div class="formGroup"><input id="pinInput" type="password" inputmode="numeric" maxlength="6"></div><button class="mainButton" id="pinOk" type="button">Unlock</button><h3></h3><form method="dialog"><button class="mainButton">Cancel</button></form><p class="hint">Forgot it? Log out and log in again.</p></dialog>
 <div id="toast" class="toast"></div>
 
@@ -400,7 +405,10 @@ $("photoInput").onchange = async e => {
   try {
     newPhoto = await shrink(file, 200);
     paintAvatar($("previewAvatar"), { photo: newPhoto });
-  } catch (_) { alert("That picture could not be opened."); }
+    await updateDoc(doc(db, "users", currentUser.uid), { photo: newPhoto });
+    await loadProfile();
+    toast("Profile picture saved");
+  } catch (err) { console.error(err); alert("That picture could not be saved."); }
   e.target.value = "";
 };
 $("saveProfile").onclick = async () => {
@@ -565,6 +573,13 @@ async function showMembers() {
 function showPerson(person) {
   paintAvatar($("personAvatar"), person);
   $("personName").textContent = person.displayName;
+  const birthday = /^\d\d-\d\d$/.test(person.birthday || "")
+    ? new Date("2000-" + person.birthday + "T12:00").toLocaleDateString([], { day: "numeric", month: "long" }) : "";
+  const together = groupList.filter(g => g.members?.includes(person.uid)).map(g => g.name);
+  $("personDetails").innerHTML = "@" + esc(person.username)
+    + (birthday ? "<br>🎂 " + esc(birthday) : "")
+    + (together.length ? "<br>👥 Groups together: " + esc(together.join(", ")) : "");
+  $("personAvatar").style.cssText += ";width:160px;height:160px";
   const friend = friendList.some(f => f.uid === person.uid);
   $("personAdd").style.display = friend ? "none" : "";
   $("personAdd").onclick = () => { $("personBox").close(); $("groupInfo").close(); sendRequest(person.uid); };
@@ -625,6 +640,7 @@ function listenToGroups() {
     const list = snap.docs.map(d => ({ id: d.id, ...d.data() }));
     list.sort((a, b) => (b.updatedAt?.toMillis() || 0) - (a.updatedAt?.toMillis() || 0));   // newest first
     groupList = list;
+    checkNew("group", list.map(g => ({ id: g.id, unread: g.unread?.[currentUser.uid] || 0, title: g.name, text: g.lastMessage || "" })));
     if (selectedGroup) {
       const fresh = list.find(g => g.id === selectedGroup.id);
       if (!fresh) { closeGroupChat(); toast("You are no longer in that group."); }
@@ -645,6 +661,7 @@ function listenToGroups() {
 }
 
 function openGroup(group, unlocked) {
+  Object.keys(people).forEach(id => delete people[id]);   // get fresh pictures
   if (!unlocked && isLocked(group.id)) return askPin().then(ok => ok && openGroup(group, true));
   stopTyping(); resetInput();
   if (stopPresence) stopPresence();
@@ -703,7 +720,7 @@ function renderMessages(snap, isGroup) {
     currentMessages.push(m);
     const div = document.createElement("div");
     div.className = "message " + (mine ? "sent" : "received");
-    const name = isGroup && !mine ? `<strong style="color:var(--accent);display:block">${esc(msg.senderName)}</strong>` : "";
+    const name = isGroup && !mine ? `<strong class="sender" data-uid="${esc(msg.senderId)}"><span class="avatar mini">${esc(initial(msg.senderName))}</span>${esc(msg.senderName)}</strong>` : "";
     const forwarded = msg.forwarded && !msg.deleted ? '<em class="quote">Forwarded</em>' : "";
     const quote = msg.replyTo && !msg.deleted ? `<span class="quote"><b>${esc(msg.replyTo.name)}</b><br>${esc(msg.replyTo.text)}</span>` : "";
     const body = msg.deleted ? "<em>🚫 Message deleted</em>" : esc(msg.text);
@@ -718,6 +735,7 @@ function renderMessages(snap, isGroup) {
   });
   box.scrollTop = box.scrollHeight;
   paintTicks();
+  paintSenders();
   markRead();
 }
 
@@ -911,6 +929,66 @@ $("viewerDelete").onclick = async () => {
   try { await deleteDoc(story.items[story.i].ref); $("viewer").close(); loadStatuses(); }
   catch (err) { alert(firebaseError(err)); }
 };
+/* ---------- Pictures in group chats ---------- */
+const people = {};   // remember each person so we only download them once
+function paintSenders() {
+  document.querySelectorAll(".sender").forEach(async line => {
+    const uid = line.dataset.uid;
+    people[uid] ||= getDoc(doc(db, "users", uid)).then(d => d.data()).catch(() => null);
+    const person = await people[uid];
+    if (!person) return;
+    paintAvatar(line.querySelector(".mini"), person);
+    line.onclick = () => showPerson(person);
+  });
+}
+
+/* ---------- Friend profiles ---------- */
+// Always fetch the newest copy, so a changed picture or name shows
+async function openProfile(uid) {
+  try {
+    const found = await getDoc(doc(db, "users", uid));
+    if (found.exists()) showPerson(found.data());
+  } catch (err) { console.error(err); toast("Could not open profile."); }
+}
+// Tap the picture or name at the top of a chat
+const headerTap = () => { if (selectedFriend) openProfile(selectedFriend.uid); else if (selectedGroup) $("inviteButton").click(); };
+$("chatAvatar").onclick = headerTap;
+$("chatName").parentElement.onclick = headerTap;
+
+/* ---------- Notifications ---------- */
+const counts = { chat: null, group: null };   // unread numbers we saw last time
+const swReady = "serviceWorker" in navigator
+  ? navigator.serviceWorker.register("sw.js").catch(err => console.error(err)) : null;
+
+$("enableNotify").onclick = async () => {
+  if (!("Notification" in window) || !swReady) return alert("This browser can't show notifications. Try Chrome.");
+  const answer = await Notification.requestPermission();
+  alert(answer === "granted" ? "Notifications are on." : "Notifications are blocked. Allow them in your browser's site settings.");
+};
+
+// list items: { id, unread, title, text }
+function checkNew(kind, list) {
+  const before = counts[kind];
+  counts[kind] = Object.fromEntries(list.map(x => [x.id, x.unread]));
+  if (!before) return;   // first load: don't announce old messages
+  list.filter(x => x.unread > (before[x.id] || 0)).forEach(async x => {
+    const text = isLocked(x.id) ? "New message" : x.text;
+    if (!document.hidden) { if (openTarget() && openId() === x.id) return; return toast(x.title + ": " + text); }
+    if (window.Notification?.permission !== "granted") return;
+    try {
+      await swReady;
+      const worker = await navigator.serviceWorker.ready;
+      worker.showNotification(x.title, { body: text, tag: x.id, renotify: true });
+    } catch (err) { console.error(err); }
+  });
+}
+
+// Ask from inside the app; it disappears once the person has answered
+const showBanner = () => $("notifyBanner").style.display =
+  swReady && window.Notification?.permission === "default" ? "block" : "none";
+$("notifyBanner").onclick = async () => { await Notification.requestPermission(); showBanner(); };
+showBanner();
+
 /* ---------- Search and filters ---------- */
 let chatFilter = "all";
 function applyFilter() {
@@ -1172,7 +1250,7 @@ function leaveApp() {
   if (stopGroups) stopGroups();
   stopGroups = selectedGroup = null;
   if (stopRequests) stopRequests();
-  stopRequests = null; friendList = groupList = []; readTimes = {}; $("requests").innerHTML = "";
+  stopRequests = null; friendList = groupList = []; readTimes = {}; counts.chat = counts.group = null; $("requests").innerHTML = "";
   $("birthdays").innerHTML = $("statusList").innerHTML = ""; showTab("Chats"); $("groups").innerHTML = ""; resetInput();
   currentUser = currentProfile = selectedFriend = null;
   $("friends").innerHTML = ""; $("recentChats").innerHTML = ""; $("messages").innerHTML = EMPTY_START;
@@ -1220,6 +1298,7 @@ function makeRow(friend, right, sub, unread) {
     <div class="rowInfo"><div class="rowTop"><div class="rowName">${esc(friend.displayName)}</div><div class="rowTime">${esc(right)}</div></div>
     <div class="rowSub">${esc(sub)}</div></div>${unread > 0 ? `<span class="badge">${Number(unread)}</span>` : ""}`;
   d.dataset.id = friend.uid;
+  d.querySelector(".avatar").addEventListener("click", e => { e.stopPropagation(); openProfile(friend.uid); });
   d.onclick = () => openChat(friend);
   return d;
 }
@@ -1251,6 +1330,10 @@ function listenToRecentChats() {
       readTimes[other] = c.readAt?.[other]?.toMillis?.() || 0;
     });
     paintTicks();
+    checkNew("chat", chats.map(c => {
+      const other = c.participants.find(u => u !== currentUser.uid);
+      return { id: other, unread: c.unread?.[currentUser.uid] || 0, title: friendList.find(f => f.uid === other)?.displayName || "New message", text: c.lastMessage || "" };
+    }));
     const profiles = await Promise.all(chats.map(c => getDoc(doc(db, "users", c.participants.find(u => u !== currentUser.uid)))));
     box.innerHTML = "";
     profiles.forEach((p, i) => { if (p.exists()) box.appendChild(makeRow(p.data(), timeOf(chats[i].updatedAt), chats[i].lastMessage || "", chats[i].unread?.[currentUser.uid])); });
