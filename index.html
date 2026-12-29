@@ -62,6 +62,11 @@ dialog h3{font-size:14px;margin-top:20px}
 .badge{background:var(--accent);color:var(--onaccent);border-radius:10px;font-size:11px;font-weight:bold;padding:2px 7px}
 .composeBar{display:none;justify-content:space-between;align-items:center;gap:10px;padding:8px 14px;background:var(--panel2);font-size:12px}
 .menu button{display:block;width:100%;margin-bottom:8px;text-align:left}
+.board{display:grid;grid-template-columns:repeat(3,54px);gap:4px;margin:6px 0}
+.board button{height:54px;font-size:26px;font-weight:bold;border:none;border-radius:8px;background:var(--panel);color:var(--text)}
+.birthday{margin:0 15px 8px;padding:10px;border-radius:10px;background:var(--panel2);font-size:13px}
+.statusCard{margin-bottom:12px;padding:10px;border-radius:10px;background:var(--panel2);white-space:pre-wrap}
+.statusCard img{display:block;width:100%;border-radius:8px;margin-top:8px}
 .logout{border:1px solid #315448;background:var(--panel2);color:#aebdb7;padding:8px 10px;border-radius:8px}
 .search{padding:14px}
 .search input{width:100%;padding:12px;border-radius:10px;border:none;outline:none;background:var(--panel2);color:var(--text)}
@@ -165,6 +170,8 @@ dialog h3{font-size:14px;margin-top:20px}
    </div>
    <div class="search"><input id="friendSearch" type="text" placeholder="Search username..." autocomplete="off"></div>
    <div id="searchResult" class="searchResult"></div>
+   <div class="groupButtons" style="padding-top:10px"><button class="addFriend" id="openStatus" type="button">◎ Status</button></div>
+   <div id="birthdays"></div>
    <div id="requests"></div>
    <div class="sectionTitle">Groups</div>
    <div class="groupButtons"><button class="addFriend" id="newGroup" type="button">+ New group</button><button class="addFriend" id="joinGroup" type="button">Join with code</button></div>
@@ -180,6 +187,7 @@ dialog h3{font-size:14px;margin-top:20px}
     <button id="backButton" class="backButton" type="button">←</button>
     <div class="avatar" id="chatAvatar">?</div>
     <div><div class="chatName" id="chatName">Select a friend</div><div class="chatStatus" id="chatStatus">Choose someone to chat with</div></div>
+    <button id="gameButton" class="addFriend" type="button" style="display:none;margin-left:auto">Play X O</button>
     <button id="inviteButton" class="addFriend" type="button" style="display:none;margin-left:auto">Group info</button>
    </header>
    <div id="messages" class="messages"></div>
@@ -196,6 +204,7 @@ dialog h3{font-size:14px;margin-top:20px}
  <div class="avatar bigAvatar" id="previewAvatar">?</div>
  <label class="fileButton">Choose profile picture<input id="photoInput" type="file" accept="image/*" hidden></label>
  <div class="formGroup"><label>Your name</label><input id="editName" type="text" maxlength="30"></div>
+ <div class="formGroup"><label>Birthday (friends see the day and month)</label><input id="editBirthday" type="date"></div>
  <button class="mainButton" id="saveProfile" type="button">Save profile</button>
  <h3>Appearance</h3>
  <div class="choices"><button type="button" data-theme-pick="dark">Dark mode</button><button type="button" data-theme-pick="light">Light mode</button></div>
@@ -229,13 +238,21 @@ dialog h3{font-size:14px;margin-top:20px}
 </dialog>
 <dialog id="msgMenu"><div class="choices menu" id="msgActions"></div><form method="dialog"><button class="mainButton">Cancel</button></form></dialog>
 <dialog id="forwardBox"><h2>Forward to</h2><div class="choices menu" id="forwardList"></div><form method="dialog"><button class="mainButton">Cancel</button></form></dialog>
+<dialog id="statusBox">
+ <h2>Status</h2>
+ <div class="formGroup"><input id="statusText" type="text" maxlength="200" placeholder="What's on your mind?"></div>
+ <label class="fileButton">Add a picture (optional)<input id="statusPhoto" type="file" accept="image/*"></label>
+ <button class="mainButton" id="postStatus" type="button">Post status</button>
+ <div id="statusList" style="margin:16px 0"></div>
+ <form method="dialog"><button class="mainButton">Close</button></form>
+</dialog>
 <div id="toast" class="toast"></div>
 
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/12.18.0/firebase-app.js";
 import { getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut, onAuthStateChanged, deleteUser, EmailAuthProvider, reauthenticateWithCredential, updatePassword }
   from "https://www.gstatic.com/firebasejs/12.18.0/firebase-auth.js";
-import { getFirestore, collection, doc, setDoc, getDoc, getDocs, query, where, orderBy, addDoc, onSnapshot, serverTimestamp, runTransaction, updateDoc, arrayUnion, arrayRemove, deleteDoc, writeBatch, increment }
+import { getFirestore, collection, doc, setDoc, getDoc, getDocs, query, where, orderBy, addDoc, onSnapshot, serverTimestamp, runTransaction, updateDoc, arrayUnion, arrayRemove, deleteDoc, writeBatch, increment, Timestamp }
   from "https://www.gstatic.com/firebasejs/12.18.0/firebase-firestore.js";
 
 const firebaseConfig = {
@@ -304,6 +321,7 @@ $("openSettings").onclick = () => {
   if (!currentProfile) return;
   newPhoto = currentProfile.photo || "";
   $("editName").value = currentProfile.displayName;
+  $("editBirthday").value = currentProfile.birthday ? "2000-" + currentProfile.birthday : "";
   paintAvatar($("previewAvatar"), currentProfile);
   $("settings").showModal();
 };
@@ -319,7 +337,7 @@ $("saveProfile").onclick = async () => {
   const displayName = $("editName").value.trim();
   if (!displayName) return alert("Please enter your name.");
   try {
-    await updateDoc(doc(db, "users", currentUser.uid), { displayName, photo: newPhoto });
+    await updateDoc(doc(db, "users", currentUser.uid), { displayName, photo: newPhoto, birthday: $("editBirthday").value.slice(5) });
     await loadProfile();
     $("settings").close();
     toast("Profile saved");
@@ -443,6 +461,7 @@ function resetInput() {
   $("messageInput").disabled = false;
   $("messageInput").placeholder = "Type a message...";
   $("inviteButton").style.display = "none";
+  $("gameButton").style.display = "none";
   $("groupInfo").close();
 }
 
@@ -602,6 +621,11 @@ function renderMessages(snap, isGroup) {
     const body = msg.deleted ? "<em>🚫 Message deleted</em>" : esc(msg.text);
     div.innerHTML = `${name}${forwarded}${quote}${body}<span class="time">${msg.edited && !msg.deleted ? "edited · " : ""}${msg.createdAt ? timeOf(msg.createdAt) : "..."}</span>`;
     div.oncontextmenu = e => { e.preventDefault(); if (!msg.deleted) showMenu(m, mine); };   // press and hold
+    if (msg.game && !msg.deleted) {
+      div.innerHTML = "";
+      div.appendChild(drawGame(m));
+      div.oncontextmenu = null;
+    }
     box.appendChild(div);
   });
   box.scrollTop = box.scrollHeight;
@@ -726,6 +750,101 @@ function listenToRequests() {
   }, err => console.error(err));
 }
 
+/* ---------- Birthday reminders ---------- */
+function showBirthdays() {
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const box = $("birthdays");
+  box.innerHTML = "";
+  friendList.forEach(f => {
+    if (!/^\d\d-\d\d$/.test(f.birthday || "")) return;
+    const [month, day] = f.birthday.split("-").map(Number);
+    const next = new Date(today.getFullYear(), month - 1, day);
+    if (next < today) next.setFullYear(today.getFullYear() + 1);
+    const days = Math.round((next - today) / 86400000);
+    if (days > 7) return;   // only remind within one week
+    const when = days === 0 ? "is today! 🎉" : days === 1 ? "is tomorrow" : "is in " + days + " days";
+    box.innerHTML += `<div class="birthday">🎂 ${esc(f.displayName)}'s birthday ${when}</div>`;
+  });
+}
+
+/* ---------- Daily status ---------- */
+async function loadStatuses() {
+  const box = $("statusList");
+  box.textContent = "Loading...";
+  const since = Timestamp.fromMillis(Date.now() - 86400000);   // last 24 hours only
+  const people = [currentProfile, ...friendList];
+  const results = await Promise.all(people.map(async person => {
+    try {
+      const snap = await getDocs(query(collection(db, "users", person.uid, "statuses"), where("createdAt", ">", since), orderBy("createdAt", "desc")));
+      return snap.docs.map(d => ({ person, ref: d.ref, ...d.data() }));
+    } catch (err) { console.error(err); return []; }
+  }));
+  const list = results.flat();
+  box.innerHTML = list.length ? "" : "No status updates yet.";
+  list.forEach(st => {
+    const card = document.createElement("div");
+    card.className = "statusCard";
+    const mine = st.person.uid === currentUser.uid;
+    card.innerHTML = `<b>${esc(mine ? "You" : st.person.displayName)}</b> <small>${timeOf(st.createdAt)}</small><div>${esc(st.text)}</div>${safePhoto(st.photo) ? `<img src="${st.photo}" alt="Status picture">` : ""}`;
+    if (mine) addChoice(card, "Delete", async () => {
+      try { await deleteDoc(st.ref); loadStatuses(); } catch (err) { alert(firebaseError(err)); }
+    });
+    box.appendChild(card);
+  });
+}
+$("openStatus").onclick = () => { if (!currentProfile) return; $("statusBox").showModal(); loadStatuses(); };
+$("postStatus").onclick = async () => {
+  const text = $("statusText").value.trim(), file = $("statusPhoto").files[0], button = $("postStatus");
+  if (!text && !file) return alert("Write something or add a picture.");
+  button.disabled = true;
+  try {
+    const photo = file ? await shrink(file, 800) : "";
+    await addDoc(collection(db, "users", currentUser.uid, "statuses"), { text, photo, createdAt: serverTimestamp() });
+    $("statusText").value = $("statusPhoto").value = "";
+    await loadStatuses();
+  } catch (err) { console.error(err); alert(firebaseError(err)); }
+  button.disabled = false;
+};
+
+/* ---------- X and O ---------- */
+const LINES = [[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
+const winnerOf = b => LINES.find(([a, c, d]) => b[a] !== "-" && b[a] === b[c] && b[a] === b[d]);
+
+$("gameButton").onclick = async () => {
+  if (!selectedFriend) return;
+  const game = { board: "---------", x: currentUser.uid, o: selectedFriend.uid, turn: currentUser.uid };
+  try { await sendMessage({ uid: selectedFriend.uid }, "🎮 Tic-Tac-Toe", { game }); }
+  catch (err) { console.error(err); toast("Could not start the game."); }
+};
+
+function drawGame(m) {
+  const { board, x, turn } = m.data().game;
+  const line = winnerOf(board), over = line || !board.includes("-");
+  const myTurn = !over && turn === currentUser.uid;
+  const wrap = document.createElement("div");
+  const state = line ? ((board[line[0]] === "X") === (x === currentUser.uid) ? "You won! 🎉" : "You lost")
+    : over ? "Draw" : myTurn ? "Your turn" : "Waiting for your friend";
+  wrap.innerHTML = `<b>Tic-Tac-Toe</b> (you are ${x === currentUser.uid ? "X" : "O"})<div class="board"></div>${state}`;
+  [...board].forEach((mark, i) => {
+    const cell = document.createElement("button");
+    cell.type = "button"; cell.textContent = mark === "-" ? "" : mark;
+    cell.disabled = !myTurn || mark !== "-";
+    cell.onclick = () => playMove(m, i);
+    wrap.querySelector(".board").appendChild(cell);
+  });
+  return wrap;
+}
+
+async function playMove(m, i) {
+  const game = m.data().game, friend = selectedFriend;
+  const mark = game.x === currentUser.uid ? "X" : "O";
+  const board = game.board.slice(0, i) + mark + game.board.slice(i + 1);
+  try {
+    await updateDoc(m.ref, { game: { ...game, board, turn: friend.uid } });
+    await setDoc(doc(db, "chats", getChatId(currentUser.uid, friend.uid)), { lastMessage: "🎮 Your move", updatedAt: serverTimestamp(), unread: { [friend.uid]: increment(1) } }, { merge: true });
+  } catch (err) { console.error(err); toast("Move not saved."); }
+}
+
 function toast(msg) {   // replaces alert() and the hidden error box
   const t = $("toast"); t.textContent = msg; t.style.display = "block";
   clearTimeout(toast.timer); toast.timer = setTimeout(() => t.style.display = "none", 3000);
@@ -825,7 +944,8 @@ function leaveApp() {
   if (stopGroups) stopGroups();
   stopGroups = selectedGroup = null;
   if (stopRequests) stopRequests();
-  stopRequests = null; friendList = groupList = []; $("requests").innerHTML = ""; $("groups").innerHTML = ""; resetInput();
+  stopRequests = null; friendList = groupList = []; $("requests").innerHTML = "";
+  $("birthdays").innerHTML = $("statusList").innerHTML = ""; $("statusBox").close(); $("groups").innerHTML = ""; resetInput();
   currentUser = currentProfile = selectedFriend = null;
   $("friends").innerHTML = ""; $("recentChats").innerHTML = ""; $("messages").innerHTML = EMPTY_START;
   $("searchResult").style.display = "none"; $("friendSearch").value = "";
@@ -884,6 +1004,7 @@ function listenToFriends() {
     const profiles = await Promise.all(snap.docs.map(d => getDoc(doc(db, "users", d.id))));
     box.innerHTML = "";
     friendList = profiles.filter(p => p.exists()).map(p => p.data());
+    showBirthdays();
     profiles.filter(p => p.exists()).forEach(p => { const f = p.data(); box.appendChild(makeRow(f, "", "@" + f.username)); });
   });
 }
@@ -914,6 +1035,7 @@ function openChat(friend) {
   paintAvatar($("chatAvatar"), friend);
   if (stopMessages) stopMessages();
   watchFriend(friend);
+  $("gameButton").style.display = "block";
   markRead();
 
   const q = query(collection(db, "chats", getChatId(currentUser.uid, friend.uid), "messages"), orderBy("createdAt", "asc"));
