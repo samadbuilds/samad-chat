@@ -57,6 +57,11 @@ dialog h3{font-size:14px;margin-top:20px}
 .choices button,.fileButton{border:1px solid var(--line);background:var(--panel2);color:var(--text);padding:10px 12px;border-radius:10px;cursor:pointer;font-size:13px}
 .fileButton{display:block;text-align:center;margin-bottom:12px}
 .chat{background-size:cover;background-position:center}
+.message{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;white-space:pre-wrap}
+.quote{display:block;border-left:3px solid var(--accent);padding:2px 8px;margin-bottom:5px;opacity:.75;font-size:12px}
+.badge{background:var(--accent);color:var(--onaccent);border-radius:10px;font-size:11px;font-weight:bold;padding:2px 7px}
+.composeBar{display:none;justify-content:space-between;align-items:center;gap:10px;padding:8px 14px;background:var(--panel2);font-size:12px}
+.menu button{display:block;width:100%;margin-bottom:8px;text-align:left}
 .logout{border:1px solid #315448;background:var(--panel2);color:#aebdb7;padding:8px 10px;border-radius:8px}
 .search{padding:14px}
 .search input{width:100%;padding:12px;border-radius:10px;border:none;outline:none;background:var(--panel2);color:var(--text)}
@@ -160,6 +165,7 @@ dialog h3{font-size:14px;margin-top:20px}
    </div>
    <div class="search"><input id="friendSearch" type="text" placeholder="Search username..." autocomplete="off"></div>
    <div id="searchResult" class="searchResult"></div>
+   <div id="requests"></div>
    <div class="sectionTitle">Groups</div>
    <div class="groupButtons"><button class="addFriend" id="newGroup" type="button">+ New group</button><button class="addFriend" id="joinGroup" type="button">Join with code</button></div>
    <div id="groups" class="recentChats" style="max-height:160px;flex-shrink:0"></div>
@@ -177,6 +183,7 @@ dialog h3{font-size:14px;margin-top:20px}
     <button id="inviteButton" class="addFriend" type="button" style="display:none;margin-left:auto">Group info</button>
    </header>
    <div id="messages" class="messages"></div>
+   <div class="composeBar" id="composeBar"><span id="composeText"></span><button type="button" class="logout" id="cancelCompose">✕</button></div>
    <form id="messageForm" class="sendArea">
     <input id="messageInput" type="text" placeholder="Type a message..." autocomplete="off">
     <button class="sendButton" type="submit">➤</button>
@@ -197,6 +204,10 @@ dialog h3{font-size:14px;margin-top:20px}
   <button type="button" data-wall="">Default</button><button type="button" data-wall="ocean">Ocean</button><button type="button" data-wall="sunset">Sunset</button>
   <label class="fileButton" style="margin:0">My photo<input id="wallInput" type="file" accept="image/*" hidden></label>
  </div>
+ <h3>Change password</h3>
+ <div class="formGroup"><input id="oldPass" type="password" placeholder="Current password" autocomplete="current-password"></div>
+ <div class="formGroup"><input id="newPass" type="password" placeholder="New password (6+ characters)" autocomplete="new-password"></div>
+ <button class="mainButton" id="changePass" type="button">Change password</button>
  <h3></h3>
  <form method="dialog"><button class="mainButton">Close</button></form>
 </dialog>
@@ -216,13 +227,15 @@ dialog h3{font-size:14px;margin-top:20px}
  <div class="choices" style="margin:16px 0"><button type="button" id="copyCode">Copy invite code</button><button type="button" id="leaveGroup">Leave group</button></div>
  <form method="dialog"><button class="mainButton">Close</button></form>
 </dialog>
+<dialog id="msgMenu"><div class="choices menu" id="msgActions"></div><form method="dialog"><button class="mainButton">Cancel</button></form></dialog>
+<dialog id="forwardBox"><h2>Forward to</h2><div class="choices menu" id="forwardList"></div><form method="dialog"><button class="mainButton">Cancel</button></form></dialog>
 <div id="toast" class="toast"></div>
 
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/12.18.0/firebase-app.js";
-import { getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut, onAuthStateChanged, deleteUser }
+import { getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut, onAuthStateChanged, deleteUser, EmailAuthProvider, reauthenticateWithCredential, updatePassword }
   from "https://www.gstatic.com/firebasejs/12.18.0/firebase-auth.js";
-import { getFirestore, collection, doc, setDoc, getDoc, getDocs, query, where, orderBy, addDoc, onSnapshot, serverTimestamp, runTransaction, updateDoc, arrayUnion, arrayRemove }
+import { getFirestore, collection, doc, setDoc, getDoc, getDocs, query, where, orderBy, addDoc, onSnapshot, serverTimestamp, runTransaction, updateDoc, arrayUnion, arrayRemove, deleteDoc, writeBatch, increment }
   from "https://www.gstatic.com/firebasejs/12.18.0/firebase-firestore.js";
 
 const firebaseConfig = {
@@ -426,6 +439,7 @@ function applyGroup() {
 }
 
 function resetInput() {
+  clearCompose(); $("msgMenu").close(); $("forwardBox").close();
   $("messageInput").disabled = false;
   $("messageInput").placeholder = "Type a message...";
   $("inviteButton").style.display = "none";
@@ -508,6 +522,7 @@ function listenToGroups() {
     box.innerHTML = snap.empty ? '<div class="noChats">No groups yet.</div>' : "";
     const list = snap.docs.map(d => ({ id: d.id, ...d.data() }));
     list.sort((a, b) => (b.updatedAt?.toMillis() || 0) - (a.updatedAt?.toMillis() || 0));   // newest first
+    groupList = list;
     if (selectedGroup) {
       const fresh = list.find(g => g.id === selectedGroup.id);
       if (!fresh) { closeGroupChat(); toast("You are no longer in that group."); }
@@ -519,7 +534,7 @@ function listenToGroups() {
     list.forEach(g => {
       const row = document.createElement("div");
       row.className = "row";
-      row.innerHTML = `<div class="avatar">${esc(initial(g.name))}</div><div class="rowInfo"><div class="rowName">${esc(g.name)}</div><div class="rowSub">${esc(g.lastMessage)}</div></div>`;
+      row.innerHTML = `<div class="avatar">${esc(initial(g.name))}</div><div class="rowInfo"><div class="rowName">${esc(g.name)}</div><div class="rowSub">${esc(g.lastMessage)}</div></div>${g.unread?.[currentUser.uid] > 0 ? `<span class="badge">${Number(g.unread[currentUser.uid])}</span>` : ""}`;
       row.onclick = () => openGroup(g);
       box.appendChild(row);
     });
@@ -538,27 +553,177 @@ function openGroup(group) {
   $("inviteButton").style.display = "block";
   const q = query(collection(db, "groups", group.id, "messages"), orderBy("createdAt", "asc"));
   stopMessages = onSnapshot(q, snap => {
-    const box = $("messages");
-    box.innerHTML = snap.empty ? '<div class="empty"><h2>👋 New group</h2><p>Send the first message.</p></div>' : "";
-    snap.forEach(m => {
-      const msg = m.data(), mine = msg.senderId === currentUser.uid;
-      const div = document.createElement("div");
-      div.className = "message " + (mine ? "sent" : "received");
-      div.innerHTML = `${mine ? "" : `<strong style="color:var(--accent);display:block">${esc(msg.senderName)}</strong>`}${esc(msg.text)}<span class="time">${msg.createdAt ? timeOf(msg.createdAt) : "..."}</span>`;
-      box.appendChild(div);
-    });
-    box.scrollTop = box.scrollHeight;
+    renderMessages(snap, true);
   }, err => { console.error(err); toast("Could not load messages."); });
 }
 
-async function sendToGroup() {
-  const input = $("messageInput"), text = input.value.trim(), id = selectedGroup.id;
-  if (!text) return;
-  input.value = "";
+/* ---------- Sending ---------- */
+let replyTo = null, editing = null, currentMessages = [];
+
+// One function sends to a friend or to a group
+async function sendMessage(target, text, extra = {}) {
+  const message = { text, senderId: currentUser.uid, senderName: currentProfile.displayName, createdAt: serverTimestamp(), ...extra };
+  if (target.group) {
+    const group = target.group;
+    await addDoc(collection(db, "groups", group.id, "messages"), message);
+    const update = { lastMessage: text, updatedAt: serverTimestamp() };
+    (group.members || []).filter(id => id !== currentUser.uid).forEach(id => update["unread." + id] = increment(1));
+    await updateDoc(doc(db, "groups", group.id), update);
+  } else {
+    const id = getChatId(currentUser.uid, target.uid);
+    await setDoc(doc(db, "chats", id), { participants: [currentUser.uid, target.uid], lastMessage: text, updatedAt: serverTimestamp(), unread: { [target.uid]: increment(1) } }, { merge: true });
+    await addDoc(collection(db, "chats", id, "messages"), { ...message, receiverId: target.uid });
+  }
+}
+const openTarget = () => selectedGroup ? { group: selectedGroup } : selectedFriend ? { uid: selectedFriend.uid } : null;
+
+/* ---------- Unread counts ---------- */
+const viewing = () => !document.hidden && (window.innerWidth > 750 || $("appLayout").classList.contains("mobileChat"));
+function markRead() {
+  if (!currentUser || !viewing() || !openTarget()) return;
+  const ref = selectedGroup ? doc(db, "groups", selectedGroup.id) : doc(db, "chats", getChatId(currentUser.uid, selectedFriend.uid));
+  updateDoc(ref, { ["unread." + currentUser.uid]: 0 }).catch(() => {});   // a brand new chat has nothing to reset
+}
+document.addEventListener("visibilitychange", markRead);
+
+/* ---------- Showing messages ---------- */
+function renderMessages(snap, isGroup) {
+  const box = $("messages");
+  box.innerHTML = snap.empty ? '<div class="empty"><h2>👋 Start chatting</h2><p>Send the first message.</p></div>' : "";
+  currentMessages = [];
+  snap.forEach(m => {
+    const msg = m.data(), mine = msg.senderId === currentUser.uid;
+    currentMessages.push(m);
+    const div = document.createElement("div");
+    div.className = "message " + (mine ? "sent" : "received");
+    const name = isGroup && !mine ? `<strong style="color:var(--accent);display:block">${esc(msg.senderName)}</strong>` : "";
+    const forwarded = msg.forwarded && !msg.deleted ? '<em class="quote">Forwarded</em>' : "";
+    const quote = msg.replyTo && !msg.deleted ? `<span class="quote"><b>${esc(msg.replyTo.name)}</b><br>${esc(msg.replyTo.text)}</span>` : "";
+    const body = msg.deleted ? "<em>🚫 Message deleted</em>" : esc(msg.text);
+    div.innerHTML = `${name}${forwarded}${quote}${body}<span class="time">${msg.edited && !msg.deleted ? "edited · " : ""}${msg.createdAt ? timeOf(msg.createdAt) : "..."}</span>`;
+    div.oncontextmenu = e => { e.preventDefault(); if (!msg.deleted) showMenu(m, mine); };   // press and hold
+    box.appendChild(div);
+  });
+  box.scrollTop = box.scrollHeight;
+  markRead();
+}
+
+/* ---------- Press and hold menu ---------- */
+function addChoice(box, label, run) {
+  const b = document.createElement("button");
+  b.type = "button"; b.textContent = label; b.onclick = run;
+  box.appendChild(b);
+}
+function showCompose(label) { $("composeText").textContent = label; $("composeBar").style.display = "flex"; $("messageInput").focus(); }
+function clearCompose() {
+  if (editing) $("messageInput").value = "";
+  replyTo = editing = null; $("composeBar").style.display = "none";
+}
+$("cancelCompose").onclick = clearCompose;
+
+// Keeps the chat list preview correct after editing or deleting the newest message
+function fixPreview(m, text) {
+  if (currentMessages[currentMessages.length - 1]?.id !== m.id) return;
+  const ref = selectedGroup ? doc(db, "groups", selectedGroup.id) : doc(db, "chats", getChatId(currentUser.uid, selectedFriend.uid));
+  updateDoc(ref, { lastMessage: text }).catch(err => console.error(err));
+}
+
+function showMenu(m, mine) {
+  const msg = m.data(), box = $("msgActions"), close = () => $("msgMenu").close();
+  const muted = $("messageInput").disabled;
+  box.innerHTML = "";
+  if (!muted) addChoice(box, "Reply", () => {
+    close(); clearCompose();
+    const name = mine ? currentProfile.displayName : msg.senderName || selectedFriend?.displayName || "";
+    replyTo = { name, text: msg.text.slice(0, 80) };
+    showCompose("Replying to " + name + ": " + msg.text.slice(0, 40));
+  });
+  addChoice(box, "Copy", async () => {
+    close();
+    try { await navigator.clipboard.writeText(msg.text); toast("Copied"); }
+    catch (_) { prompt("Copy the message", msg.text); }
+  });
+  addChoice(box, "Forward", () => { close(); showForward(msg.text); });
+  if (mine && !muted) {
+    addChoice(box, "Edit", () => { close(); clearCompose(); editing = m; $("messageInput").value = msg.text; showCompose("Editing message"); });
+    addChoice(box, "Delete for everyone", async () => {
+      close();
+      if (!confirm("Delete this message?")) return;
+      try { await updateDoc(m.ref, { deleted: true, text: "" }); fixPreview(m, "🚫 Message deleted"); }
+      catch (err) { console.error(err); toast("Could not delete."); }
+    });
+  }
+  $("msgMenu").showModal();
+}
+
+function showForward(text) {
+  const box = $("forwardList");
+  box.innerHTML = "";
+  const send = async target => {
+    $("forwardBox").close();
+    try { await sendMessage(target, text, { forwarded: true }); toast("Forwarded"); }
+    catch (err) { console.error(err); toast("Could not forward."); }
+  };
+  friendList.forEach(f => addChoice(box, f.displayName, () => send({ uid: f.uid })));
+  groupList.filter(g => !g.onlyAdmin || g.createdBy === currentUser.uid)
+    .forEach(g => addChoice(box, "👥 " + g.name, () => send({ group: g })));
+  $("forwardBox").showModal();
+}
+
+/* ---------- Change password ---------- */
+$("changePass").onclick = async () => {
+  const oldPass = $("oldPass").value, newPass = $("newPass").value;
+  if (newPass.length < 6) return alert("New password must be at least 6 characters.");
   try {
-    await addDoc(collection(db, "groups", id, "messages"), { text, senderId: currentUser.uid, senderName: currentProfile.displayName, createdAt: serverTimestamp() });
-    await updateDoc(doc(db, "groups", id), { lastMessage: text, updatedAt: serverTimestamp() });
-  } catch (err) { console.error(err); input.value = text; toast("Message could not be sent."); }
+    // Firebase asks you to prove it's really you first
+    await reauthenticateWithCredential(auth.currentUser, EmailAuthProvider.credential(auth.currentUser.email, oldPass));
+    await updatePassword(auth.currentUser, newPass);
+    $("oldPass").value = $("newPass").value = "";
+    alert("Password changed.");
+  } catch (err) { console.error(err); alert(firebaseError(err)); }
+};
+
+/* ---------- Friend requests ---------- */
+let stopRequests = null, friendList = [], groupList = [];
+
+async function sendRequest(uid) {
+  try {
+    if (friendList.some(f => f.uid === uid)) return toast("You are already friends.");
+    if ((await getDoc(doc(db, "users", currentUser.uid, "requests", uid))).exists()) return toast("They already sent you a request. Accept it below.");
+    await setDoc(doc(db, "users", uid, "requests", currentUser.uid), { uid: currentUser.uid, createdAt: serverTimestamp() });
+    $("searchResult").style.display = "none"; $("friendSearch").value = "";
+    toast("Friend request sent!");
+  } catch (err) { console.error(err); toast("Could not send request."); }
+}
+
+async function answerRequest(uid, accept) {
+  const batch = writeBatch(db);   // everything saves together, or nothing does
+  if (accept) {
+    batch.set(doc(db, "users", currentUser.uid, "friends", uid), { uid, addedAt: serverTimestamp() });
+    batch.set(doc(db, "users", uid, "friends", currentUser.uid), { uid: currentUser.uid, addedAt: serverTimestamp() });
+  }
+  batch.delete(doc(db, "users", currentUser.uid, "requests", uid));
+  try { await batch.commit(); toast(accept ? "Friend added!" : "Request rejected"); }
+  catch (err) { console.error(err); toast("Something went wrong."); }
+}
+
+function listenToRequests() {
+  if (stopRequests) stopRequests();
+  stopRequests = onSnapshot(collection(db, "users", currentUser.uid, "requests"), async snap => {
+    const people = await Promise.all(snap.docs.map(d => getDoc(doc(db, "users", d.id))));
+    const box = $("requests");
+    box.innerHTML = snap.empty ? "" : '<div class="sectionTitle">Friend requests</div>';
+    people.filter(p => p.exists()).forEach(p => {
+      const person = p.data();
+      const row = document.createElement("div");
+      row.className = "row";
+      row.innerHTML = `${avatarHTML(person)}<div class="rowInfo"><div class="rowName">${esc(person.displayName)}</div><div class="rowSub">@${esc(person.username)}</div></div>
+        <button type="button" class="addFriend">Accept</button><button type="button" class="logout">Reject</button>`;
+      row.querySelector(".addFriend").onclick = () => answerRequest(person.uid, true);
+      row.querySelector(".logout").onclick = () => answerRequest(person.uid, false);
+      box.appendChild(row);
+    });
+  }, err => console.error(err));
 }
 
 function toast(msg) {   // replaces alert() and the hidden error box
@@ -648,6 +813,7 @@ async function enterApp(user) {
   listenToRecentChats();
   startPresence();
   listenToGroups();
+  listenToRequests();
 }
 
 function leaveApp() {
@@ -657,7 +823,9 @@ function leaveApp() {
   if (stopPresence) stopPresence();
   stopPresence = null; clearInterval(heartbeat); lastTypingSent = 0;
   if (stopGroups) stopGroups();
-  stopGroups = selectedGroup = null; $("groups").innerHTML = ""; resetInput();
+  stopGroups = selectedGroup = null;
+  if (stopRequests) stopRequests();
+  stopRequests = null; friendList = groupList = []; $("requests").innerHTML = ""; $("groups").innerHTML = ""; resetInput();
   currentUser = currentProfile = selectedFriend = null;
   $("friends").innerHTML = ""; $("recentChats").innerHTML = ""; $("messages").innerHTML = EMPTY_START;
   $("searchResult").style.display = "none"; $("friendSearch").value = "";
@@ -690,28 +858,19 @@ $("friendSearch").addEventListener("input", async () => {
     if (user.uid === currentUser.uid) { box.textContent = "That's your own username."; return; }
     box.innerHTML = `<div class="userResult">${avatarHTML(user)}
       <div class="userResultInfo"><strong>${esc(user.displayName)}</strong><div class="username">@${esc(user.username)}</div></div>
-      <button class="addFriend" id="addButton" type="button">Add</button></div>`;
-    $("addButton").onclick = () => addFriend(user.uid);
+      <button class="addFriend" id="addButton" type="button">Add friend</button></div>`;
+    $("addButton").onclick = () => sendRequest(user.uid);
   } catch (err) { console.error(err); toast("Could not search for user."); }
 });
 
-async function addFriend(friendUid) {
-  try {
-    await setDoc(doc(db, "users", currentUser.uid, "friends", friendUid), { uid: friendUid, addedAt: serverTimestamp() });
-    await setDoc(doc(db, "users", friendUid, "friends", currentUser.uid), { uid: currentUser.uid, addedAt: serverTimestamp() });
-    $("searchResult").style.display = "none"; $("friendSearch").value = "";
-    toast("Friend added!");
-  } catch (err) { console.error(err); toast("Could not add friend."); }
-}
-
 /* ---------- Lists ---------- */
 // One helper builds a row for both lists: name, small text on the right, subtitle underneath
-function makeRow(friend, right, sub) {
+function makeRow(friend, right, sub, unread) {
   const d = document.createElement("div");
   d.className = "row" + (selectedFriend && selectedFriend.uid === friend.uid ? " active" : "");
   d.innerHTML = `${avatarHTML(friend)}
     <div class="rowInfo"><div class="rowTop"><div class="rowName">${esc(friend.displayName)}</div><div class="rowTime">${esc(right)}</div></div>
-    <div class="rowSub">${esc(sub)}</div></div>`;
+    <div class="rowSub">${esc(sub)}</div></div>${unread > 0 ? `<span class="badge">${Number(unread)}</span>` : ""}`;
   d.onclick = () => openChat(friend);
   return d;
 }
@@ -720,10 +879,11 @@ function listenToFriends() {
   if (stopFriends) stopFriends();
   stopFriends = onSnapshot(collection(db, "users", currentUser.uid, "friends"), async snap => {
     const box = $("friends");
-    if (snap.empty) { box.innerHTML = '<div class="empty" style="padding:30px">No friends yet.</div>'; return; }
+    if (snap.empty) { friendList = []; box.innerHTML = '<div class="empty" style="padding:30px">No friends yet.</div>'; return; }
     // FIX: Promise.all loads every friend's profile AT THE SAME TIME instead of one by one
     const profiles = await Promise.all(snap.docs.map(d => getDoc(doc(db, "users", d.id))));
     box.innerHTML = "";
+    friendList = profiles.filter(p => p.exists()).map(p => p.data());
     profiles.filter(p => p.exists()).forEach(p => { const f = p.data(); box.appendChild(makeRow(f, "", "@" + f.username)); });
   });
 }
@@ -737,7 +897,7 @@ function listenToRecentChats() {
     const chats = snap.docs.map(d => d.data());
     const profiles = await Promise.all(chats.map(c => getDoc(doc(db, "users", c.participants.find(u => u !== currentUser.uid)))));
     box.innerHTML = "";
-    profiles.forEach((p, i) => { if (p.exists()) box.appendChild(makeRow(p.data(), timeOf(chats[i].updatedAt), chats[i].lastMessage || "")); });
+    profiles.forEach((p, i) => { if (p.exists()) box.appendChild(makeRow(p.data(), timeOf(chats[i].updatedAt), chats[i].lastMessage || "", chats[i].unread?.[currentUser.uid])); });
   }, err => { console.error("Recent chat error:", err); console.log("If Firebase asks for an index, open the link shown in this console."); });
 }
 
@@ -754,41 +914,39 @@ function openChat(friend) {
   paintAvatar($("chatAvatar"), friend);
   if (stopMessages) stopMessages();
   watchFriend(friend);
+  markRead();
 
   const q = query(collection(db, "chats", getChatId(currentUser.uid, friend.uid), "messages"), orderBy("createdAt", "asc"));
   stopMessages = onSnapshot(q, snap => {
-    const box = $("messages");
-    box.innerHTML = "";
-    if (snap.empty) { box.innerHTML = '<div class="empty"><h2>👋 Start chatting</h2><p>Send your first message.</p></div>'; return; }
-    snap.forEach(m => {
-      const msg = m.data();
-      const div = document.createElement("div");
-      div.className = "message " + (msg.senderId === currentUser.uid ? "sent" : "received");
-      div.innerHTML = `${esc(msg.text)}<span class="time">${msg.createdAt ? timeOf(msg.createdAt) : "..."}</span>`;
-      box.appendChild(div);
-    });
-    box.scrollTop = box.scrollHeight;
+    renderMessages(snap, false);
   }, err => { console.error(err); toast("Could not load messages."); });
 }
 
 /* ---------- Send ---------- */
 $("messageForm").addEventListener("submit", async e => {
   e.preventDefault();
-  if (selectedGroup) return sendToGroup();
-  if (!selectedFriend) return toast("Choose a friend first.");
+  const target = openTarget();
+  if (!target) return toast("Choose a friend first.");
   const input = $("messageInput");
   const text = input.value.trim();
-  if (!text) return;
+  if (!text || input.disabled) return;
+  const edit = editing, reply = replyTo;
   input.value = "";   // clear straight away so sending feels instant
-  stopTyping();
-  const chatId = getChatId(currentUser.uid, selectedFriend.uid);
+  stopTyping(); editing = null; clearCompose();
   try {
-    await setDoc(doc(db, "chats", chatId), { participants: [currentUser.uid, selectedFriend.uid], lastMessage: text, updatedAt: serverTimestamp() }, { merge: true });
-    await addDoc(collection(db, "chats", chatId, "messages"), { text, senderId: currentUser.uid, receiverId: selectedFriend.uid, createdAt: serverTimestamp() });
-  } catch (err) { console.error(err); input.value = text; toast("Message could not be sent."); }   // put the text back if it failed
+    if (edit) { await updateDoc(edit.ref, { text, edited: true }); fixPreview(edit, text); }
+    else await sendMessage(target, text, reply ? { replyTo: reply } : {});
+  } catch (err) { console.error(err); input.value = text; toast("Message could not be sent."); }
 });
 
-$("backButton").onclick = () => $("appLayout").classList.remove("mobileChat");
+$("backButton").onclick = () => {
+  if (selectedGroup) return closeGroupChat();
+  stopTyping();
+  if (stopMessages) stopMessages();
+  if (stopPresence) stopPresence();
+  stopMessages = stopPresence = null; selectedFriend = null; resetInput();
+  $("appLayout").classList.remove("mobileChat");
+};
 
 window.togglePassword = function (inputId, button) {
   const input = $(inputId);
